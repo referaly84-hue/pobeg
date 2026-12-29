@@ -1,0 +1,381 @@
+import * as THREE from 'three';
+import { MoscowTextureSet } from './textures';
+
+export interface AndreyRig {
+  root: THREE.Group;
+  headGroup: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  coatSkirt: THREE.Mesh;
+  priceTag: THREE.Mesh;
+  updateAnimation: (
+    dt: number,
+    speed: number,
+    time: number,
+    chasing: boolean,
+    searching: boolean
+  ) => void;
+}
+
+export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
+  const root = new THREE.Group();
+  root.name = 'Andrey';
+
+  const tweedMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.andreyTweed || undefined,
+    roughness: 0.92,
+    metalness: 0.04,
+  });
+  if (!textures.andreyTweed) {
+    tweedMat.color.setHex(0x232d42);
+  }
+
+  const tweedDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x1c2436,
+    map: textures.andreyTweed || undefined,
+    roughness: 0.95,
+    metalness: 0.03,
+  });
+
+  const shirtMat = new THREE.MeshStandardMaterial({
+    color: 0xf1f0eb,
+    roughness: 0.72,
+    metalness: 0.0,
+  });
+
+  const tieMat = new THREE.MeshStandardMaterial({
+    color: 0x9b2029,
+    roughness: 0.45,
+    metalness: 0.06,
+  });
+
+  const trousersMat = new THREE.MeshStandardMaterial({
+    color: 0x171d2c,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: 0x141518,
+    roughness: 0.34,
+    metalness: 0.16,
+  });
+
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xe2bea6,
+    roughness: 0.76,
+    metalness: 0.02,
+  });
+
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: 0x5c4a3c,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+
+  const hairLightMat = new THREE.MeshStandardMaterial({
+    color: 0x76604d,
+    roughness: 0.84,
+    metalness: 0.02,
+  });
+
+  const buttonMat = new THREE.MeshStandardMaterial({
+    color: 0x6f7782,
+    roughness: 0.52,
+    metalness: 0.28,
+  });
+
+  const silverPinMat = new THREE.MeshStandardMaterial({
+    color: 0xdce4ee,
+    roughness: 0.18,
+    metalness: 0.92,
+  });
+
+  // Soft contact shadow directly under Andrey's shoes
+  const shadowGeo = new THREE.CircleGeometry(0.46, 20);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+  });
+  const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.015;
+  root.add(shadowDisc);
+
+  // ---- LEGS & DRESS SHOES (articulated at hips y = 0.86) ----
+  const buildLeg = (side: -1 | 1): THREE.Group => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.125, 0.86, 0);
+
+    const trouser = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.76, 12), trousersMat);
+    trouser.position.y = -0.38;
+    trouser.castShadow = true;
+    hip.add(trouser);
+
+    const shoeBase = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.085, 0.25), shoeMat);
+    shoeBase.position.set(0, -0.815, 0.045);
+    shoeBase.castShadow = true;
+    hip.add(shoeBase);
+
+    const shoeToe = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), shoeMat);
+    shoeToe.scale.set(1, 0.65, 1.35);
+    shoeToe.position.set(0, -0.822, 0.155);
+    hip.add(shoeToe);
+
+    return hip;
+  };
+
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
+  root.add(leftLeg, rightLeg);
+
+  // ---- OVERCOAT LOWER SKIRT (sways when walking!) ----
+  const skirtGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.56, 16);
+  skirtGeo.scale(1.06, 1, 0.68);
+  const coatSkirt = new THREE.Mesh(skirtGeo, tweedMat);
+  coatSkirt.position.set(0, 0.78, 0);
+  coatSkirt.castShadow = true;
+  root.add(coatSkirt);
+
+  // ---- STRUCTURED UPPER COAT TORSO ----
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.49, 0.26), tweedMat);
+  torso.position.set(0, 1.24, 0);
+  torso.castShadow = true;
+  root.add(torso);
+
+  // Sharp structured shoulder pads matching Andrey's real overcoat silhouette
+  for (const side of [-1, 1] as const) {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.255), tweedDarkMat);
+    pad.position.set(side * 0.23, 1.45, 0);
+    pad.rotation.z = side * -0.14;
+    root.add(pad);
+  }
+
+  // Hip pocket flaps
+  for (const side of [-1, 1] as const) {
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.025), tweedDarkMat);
+    flap.position.set(side * 0.16, 0.92, 0.145);
+    flap.rotation.y = side * 0.15;
+    root.add(flap);
+  }
+
+  // White dress shirt V-front
+  const shirtShape = new THREE.Shape();
+  shirtShape.moveTo(-0.088, 0.14);
+  shirtShape.lineTo(0.088, 0.14);
+  shirtShape.lineTo(0, -0.18);
+  shirtShape.closePath();
+  const shirtMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shirtShape, { depth: 0.02, bevelEnabled: false }), shirtMat);
+  shirtMesh.position.set(0, 1.35, 0.122);
+  root.add(shirtMesh);
+
+  // Shirt collar wings
+  for (const side of [-1, 1] as const) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.03), shirtMat);
+    wing.position.set(side * 0.055, 1.48, 0.132);
+    wing.rotation.z = side * -0.45;
+    wing.rotation.y = side * 0.25;
+    root.add(wing);
+  }
+
+  // Crimson red tie knot + blade
+  const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.03), tieMat);
+  tieKnot.position.set(0, 1.445, 0.148);
+  root.add(tieKnot);
+
+  const tieShape = new THREE.Shape();
+  tieShape.moveTo(-0.02, 0);
+  tieShape.lineTo(0.02, 0);
+  tieShape.lineTo(0.036, -0.19);
+  tieShape.lineTo(0, -0.245);
+  tieShape.lineTo(-0.036, -0.19);
+  tieShape.closePath();
+  const tieBlade = new THREE.Mesh(new THREE.ExtrudeGeometry(tieShape, { depth: 0.012, bevelEnabled: false }), tieMat);
+  tieBlade.position.set(0, 1.425, 0.143);
+  root.add(tieBlade);
+
+  // Tailored notched lapels framing the shirt & red tie
+  for (const side of [-1, 1] as const) {
+    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.34, 0.032), tweedDarkMat);
+    lapel.position.set(side * 0.095, 1.34, 0.142);
+    lapel.rotation.z = side * 0.28;
+    lapel.rotation.y = side * -0.18;
+    root.add(lapel);
+  }
+
+  // Silver metallic lapel pin (Andrey's real left lapel!)
+  const lapelPin = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.015, 12), silverPinMat);
+  lapelPin.rotation.x = Math.PI / 2;
+  lapelPin.position.set(0.125, 1.415, 0.165);
+  root.add(lapelPin);
+
+  // 3 Grey round buttons down center front
+  for (let i = 0; i < 3; i++) {
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 12), buttonMat);
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(0, 1.14 - i * 0.18, 0.142 + i * 0.008);
+    root.add(btn);
+  }
+
+  // Funny photo-accurate black paper store tag swinging from center button!
+  const tagMat = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.72, metalness: 0.1 });
+  const priceTag = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.12, 0.008), tagMat);
+  priceTag.position.set(0.01, 0.99, 0.165);
+  root.add(priceTag);
+
+  // Coat collar behind neck
+  const backCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.14, 0.09, 14, 1, true, Math.PI * 0.2, Math.PI * 1.6), tweedDarkMat);
+  backCollar.position.set(0, 1.50, -0.01);
+  root.add(backCollar);
+
+  // ---- ARTICULATED ARMS & HANDS ----
+  const buildArm = (side: -1 | 1): THREE.Group => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.285, 1.43, 0);
+
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.06, 0.56, 12), tweedMat);
+    sleeve.position.y = -0.28;
+    sleeve.castShadow = true;
+    shoulder.add(sleeve);
+
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.04, 12), tweedDarkMat);
+    cuff.position.y = -0.54;
+    shoulder.add(cuff);
+
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 10), skinMat);
+    hand.scale.set(0.85, 1.15, 0.78);
+    hand.position.y = -0.6;
+    shoulder.add(hand);
+
+    return shoulder;
+  };
+
+  const leftArm = buildArm(-1);
+  const rightArm = buildArm(1);
+  root.add(leftArm, rightArm);
+
+  // ---- HEAD WITH REAL PHOTO FACE & 3D PARTED CURTAINS HAIR ----
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.52, 0);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, 0.11, 12), skinMat);
+  neck.position.y = 0.02;
+  headGroup.add(neck);
+
+  // Base sculpted skull
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.132, 22, 18), skinMat);
+  skull.scale.set(0.92, 1.08, 0.96);
+  skull.position.y = 0.16;
+  skull.castShadow = true;
+  headGroup.add(skull);
+
+  // Ears
+  for (const side of [-1, 1] as const) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), skinMat);
+    ear.scale.set(0.55, 1.2, 0.8);
+    ear.position.set(side * 0.118, 0.16, -0.01);
+    headGroup.add(ear);
+  }
+
+  // Real cropped face photo mapped seamlessly onto curved front face shell!
+  if (textures.andreyFace) {
+    const faceGeo = new THREE.SphereGeometry(0.1345, 22, 18, -Math.PI * 0.34, Math.PI * 0.68, Math.PI * 0.18, Math.PI * 0.66);
+    faceGeo.scale(0.92, 1.08, 0.96);
+    // Rotate so spherical center points straight toward +Z
+    faceGeo.rotateY(Math.PI * 0.5);
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: textures.andreyFace,
+      transparent: true,
+      alphaTest: 0.05,
+      roughness: 0.72,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const faceMesh = new THREE.Mesh(faceGeo, faceMat);
+    faceMesh.position.y = 0.16;
+    headGroup.add(faceMesh);
+  }
+
+  // 3D Volumetric Center-Parted Curtains Hair (looks natural from front, side & rear!)
+  const backHair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.142, 18, 16, Math.PI * 0.72, Math.PI * 1.56, 0, Math.PI * 0.72),
+    hairMat
+  );
+  backHair.scale.set(0.98, 1.06, 1.02);
+  backHair.position.set(0, 0.175, -0.018);
+  backHair.rotation.y = 0;
+  headGroup.add(backHair);
+
+  const crownHair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.142, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
+    hairLightMat
+  );
+  crownHair.scale.set(1.0, 0.92, 1.04);
+  crownHair.position.set(0, 0.19, 0.005);
+  headGroup.add(crownHair);
+
+  // Left & Right sweeping parted curtain bangs framing Andrey's forehead/eyes
+  for (const side of [-1, 1] as const) {
+    const bang = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), side < 0 ? hairLightMat : hairMat);
+    bang.scale.set(0.95, 0.72, 0.92);
+    bang.position.set(side * 0.068, 0.235, 0.088);
+    bang.rotation.z = side * -0.42;
+    bang.rotation.y = side * 0.35;
+    headGroup.add(bang);
+
+    const sideLock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.14, 0.13), hairMat);
+    sideLock.position.set(side * 0.118, 0.195, 0.025);
+    sideLock.rotation.z = side * 0.12;
+    headGroup.add(sideLock);
+  }
+
+  root.add(headGroup);
+
+  // Walk cycle animation state
+  let walkPhase = 0;
+
+  return {
+    root,
+    headGroup,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    coatSkirt,
+    priceTag,
+    updateAnimation(dt, speed, time, chasing, searching) {
+      if (speed > 0.15) {
+        walkPhase += dt * (chasing ? 9.5 : 5.4);
+        const swing = Math.sin(walkPhase) * (chasing ? 0.62 : 0.38);
+        leftLeg.rotation.x = swing;
+        rightLeg.rotation.x = -swing;
+        leftArm.rotation.x = chasing ? -0.55 - swing * 0.45 : -swing * 0.55;
+        rightArm.rotation.x = chasing ? -0.55 + swing * 0.45 : swing * 0.55;
+        coatSkirt.rotation.z = Math.sin(walkPhase) * 0.04;
+        priceTag.rotation.z = Math.sin(walkPhase * 1.1) * 0.16;
+        root.position.y = Math.abs(Math.sin(walkPhase)) * (chasing ? 0.055 : 0.025);
+      } else {
+        leftLeg.rotation.x = THREE.MathUtils.damp(leftLeg.rotation.x, 0, 8, dt);
+        rightLeg.rotation.x = THREE.MathUtils.damp(rightLeg.rotation.x, 0, 8, dt);
+        leftArm.rotation.x = THREE.MathUtils.damp(leftArm.rotation.x, 0, 8, dt);
+        rightArm.rotation.x = THREE.MathUtils.damp(rightArm.rotation.x, 0, 8, dt);
+        coatSkirt.rotation.z = THREE.MathUtils.damp(coatSkirt.rotation.z, 0, 8, dt);
+        priceTag.rotation.z = Math.sin(time * 2.2) * 0.05;
+        root.position.y = THREE.MathUtils.damp(root.position.y, 0, 8, dt);
+      }
+
+      if (searching) {
+        headGroup.rotation.y = Math.sin(time * 2.6) * 0.72;
+      } else {
+        headGroup.rotation.y = THREE.MathUtils.damp(headGroup.rotation.y, 0, 6, dt);
+      }
+      headGroup.rotation.x = chasing ? 0.06 : Math.sin(time * 1.4) * 0.03;
+    },
+  };
+}

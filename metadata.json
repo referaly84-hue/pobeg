@@ -1,0 +1,6 @@
+{
+  "name": "Побег от Андрея: Текстильщики",
+  "description": "Динамичная мобильная аркада о побеге от Андрея по вечернему району Текстильщики в Москве. Устанавливается на телефон и работает офлайн.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

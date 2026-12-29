@@ -1,0 +1,193 @@
+class HorrorAudioEngine {
+  private ctx: AudioContext | null = null;
+  private enabled = true;
+  private droneGain: GainNode | null = null;
+  private droneOsc: OscillatorNode | null = null;
+  private heartbeatTimer = 0;
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (this.droneGain && this.ctx) {
+      this.droneGain.gain.setTargetAtTime(enabled ? 0.032 : 0.0, this.ctx.currentTime, 0.15);
+    }
+  }
+
+  unlock(): void {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    this.startDrone();
+  }
+
+  private startDrone(): void {
+    if (!this.ctx || this.droneOsc) return;
+    try {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 46;
+      filter.type = 'lowpass';
+      filter.frequency.value = 115;
+      gain.gain.value = this.enabled ? 0.028 : 0;
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      this.droneOsc = osc;
+      this.droneGain = gain;
+    } catch {
+      // Ignore audio restriction errors
+    }
+  }
+
+  updateTension(dt: number, proximity01: number, chasing: boolean): void {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.droneGain && this.droneOsc) {
+      const targetVol = 0.022 + proximity01 * 0.055 + (chasing ? 0.035 : 0);
+      this.droneGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.25);
+      this.droneOsc.frequency.setTargetAtTime(chasing ? 58 : 44 + proximity01 * 12, this.ctx.currentTime, 0.35);
+    }
+
+    if (proximity01 > 0.35 || chasing) {
+      const beatInterval = chasing ? 0.42 : Math.max(0.48, 1.05 - proximity01 * 0.52);
+      this.heartbeatTimer -= dt;
+      if (this.heartbeatTimer <= 0) {
+        this.heartbeatTimer = beatInterval;
+        this.playHeartbeat(0.055 + proximity01 * 0.085);
+      }
+    }
+  }
+
+  private playHeartbeat(vol: number): void {
+    this.tone(62, 34, 0.14, 'sine', vol, 0);
+    this.tone(54, 30, 0.12, 'sine', vol * 0.72, 0.14);
+  }
+
+  private tone(
+    freq: number,
+    endFreq: number,
+    duration: number,
+    type: OscillatorType = 'sine',
+    volume = 0.06,
+    delay = 0
+  ): void {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    try {
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    } catch {
+      // Ignore glitches
+    }
+  }
+
+  playPlayerStep(crouching: boolean): void {
+    const vol = crouching ? 0.018 : 0.045;
+    this.tone(95 + Math.random() * 20, 48, 0.075, 'triangle', vol);
+  }
+
+  playAndreyStep(volume01: number): void {
+    if (volume01 <= 0.03) return;
+    const v = Math.min(0.14, volume01 * 0.13);
+    // Crisp dress-shoe tap on parquet/concrete
+    this.tone(180 + Math.random() * 35, 62, 0.085, 'triangle', v);
+    this.tone(520, 180, 0.03, 'square', v * 0.25);
+  }
+
+  playDoorCreak(open: boolean): void {
+    const start = open ? 240 : 320;
+    const end = open ? 390 : 190;
+    this.tone(start, end, 0.28, 'sawtooth', 0.032, 0);
+    this.tone(start * 1.12, end * 0.94, 0.22, 'triangle', 0.025, 0.08);
+  }
+
+  playLockedRattle(): void {
+    this.tone(160, 110, 0.07, 'square', 0.055, 0);
+    this.tone(145, 95, 0.07, 'square', 0.055, 0.09);
+  }
+
+  playPickup(): void {
+    this.tone(660, 880, 0.11, 'triangle', 0.08, 0);
+    this.tone(880, 1320, 0.16, 'sine', 0.075, 0.07);
+  }
+
+  playUnlock(): void {
+    this.tone(420, 620, 0.09, 'triangle', 0.075, 0);
+    this.tone(720, 960, 0.16, 'triangle', 0.08, 0.09);
+  }
+
+  playIntercomBeep(): void {
+    this.tone(1040, 1040, 0.08, 'square', 0.055, 0);
+    this.tone(1320, 1320, 0.08, 'square', 0.055, 0.11);
+    this.tone(1560, 1560, 0.26, 'sine', 0.065, 0.22);
+  }
+
+  playFlashlight(): void {
+    this.tone(920, 420, 0.035, 'square', 0.03);
+  }
+
+  playTvStatic(): void {
+    this.tone(120, 90, 0.3, 'sawtooth', 0.04, 0);
+    this.tone(640, 580, 0.18, 'square', 0.022, 0.05);
+  }
+
+  playChaseSting(): void {
+    this.tone(185, 160, 0.55, 'sawtooth', 0.095, 0);
+    this.tone(262, 233, 0.55, 'sawtooth', 0.08, 0.02);
+    this.tone(130, 68, 0.72, 'triangle', 0.12, 0.05);
+  }
+
+  playCaughtScare(): void {
+    this.tone(290, 72, 0.42, 'sawtooth', 0.14, 0);
+    this.tone(410, 92, 0.46, 'sawtooth', 0.12, 0.03);
+    this.tone(110, 42, 0.65, 'square', 0.1, 0.05);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([180, 50, 220]);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  playVictory(): void {
+    this.tone(392, 392, 0.18, 'triangle', 0.08, 0);
+    this.tone(494, 494, 0.18, 'triangle', 0.08, 0.16);
+    this.tone(587, 587, 0.22, 'triangle', 0.08, 0.32);
+    this.tone(784, 784, 0.55, 'sine', 0.09, 0.48);
+  }
+
+  dispose(): void {
+    try {
+      this.droneOsc?.stop();
+      this.droneOsc?.disconnect();
+      this.ctx?.close();
+    } catch {
+      // Ignore
+    }
+    this.droneOsc = null;
+    this.droneGain = null;
+    this.ctx = null;
+  }
+}
+
+export const horrorAudio = new HorrorAudioEngine();
