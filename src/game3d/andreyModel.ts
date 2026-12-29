@@ -18,6 +18,7 @@ export interface AndreyRig {
     searching: boolean
   ) => void;
   updateCaughtPose: (t: number, day: number) => void;
+  resetPose: () => void;
 }
 
 export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
@@ -344,7 +345,27 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
     rightLeg,
     coatSkirt,
     priceTag,
+    resetPose() {
+      walkPhase = 0;
+      leftLeg.rotation.set(0, 0, 0);
+      rightLeg.rotation.set(0, 0, 0);
+      leftArm.rotation.set(0, 0, 0);
+      rightArm.rotation.set(0, 0, 0);
+      coatSkirt.rotation.set(0, 0, 0);
+      headGroup.rotation.set(0, 0, 0);
+      priceTag.rotation.set(0, 0, 0);
+      root.position.y = 0;
+    },
     updateAnimation(dt, speed, time, chasing, searching) {
+      // Clear any leftover sideways/twisted rotations from caught cutscenes
+      leftArm.rotation.y = THREE.MathUtils.damp(leftArm.rotation.y, 0, 8, dt);
+      leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, 0, 8, dt);
+      rightArm.rotation.y = THREE.MathUtils.damp(rightArm.rotation.y, 0, 8, dt);
+      rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, 0, 8, dt);
+      coatSkirt.rotation.x = THREE.MathUtils.damp(coatSkirt.rotation.x, 0, 8, dt);
+      coatSkirt.rotation.y = THREE.MathUtils.damp(coatSkirt.rotation.y, 0, 8, dt);
+      headGroup.rotation.z = THREE.MathUtils.damp(headGroup.rotation.z, 0, 8, dt);
+
       if (speed > 0.15) {
         walkPhase += dt * (chasing ? 9.5 : 5.4);
         const swing = Math.sin(walkPhase) * (chasing ? 0.62 : 0.38);

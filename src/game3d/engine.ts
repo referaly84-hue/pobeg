@@ -326,6 +326,14 @@ export class MoscowEscape3DEngine {
     this.flashlightOn = true;
     this.tvOn = false;
     this.tvTimer = 0;
+    this.world.tvScreenMat.emissiveIntensity = 0;
+    this.world.tvLight.intensity = 0;
+    this.world.tvLight.visible = false;
+    this.flashlight.color.setHex(0xfff1cc);
+    this.caughtStage = 0;
+    this.caughtBlackout = 0;
+    this.caughtImpactFlash = 0;
+    this.caughtFinal = false;
     this.lorePopup = null;
     this.lorePopupTimer = 0;
     this.endingId = null;
@@ -381,6 +389,9 @@ export class MoscowEscape3DEngine {
     this.chaseCooldown = 0;
     this.lineCooldown = 5.5;
     this.spawnGraceTimer = 6.5;
+    this.lorePopup = null;
+    this.lorePopupTimer = 0;
+    this.andrey.resetPose();
     this.andrey.root.position.set(this.ax, 0, this.az);
     this.andrey.root.rotation.y = this.aYaw;
   }
@@ -403,10 +414,20 @@ export class MoscowEscape3DEngine {
 
   returnToMenu(): void {
     horrorAudio.stopSpeech();
+    this.clearInputs();
     this.phase = 'TITLE_MENU';
-    this.keys.clear();
     this.hidingSpot = null;
     this.caughtFlash = false;
+    this.caughtStage = 0;
+    this.caughtBlackout = 0;
+    this.caughtImpactFlash = 0;
+    this.caughtFinal = false;
+    this.flashlight.color.setHex(0xfff1cc);
+    this.tvOn = false;
+    this.tvTimer = 0;
+    this.world.tvScreenMat.emissiveIntensity = 0;
+    this.world.tvLight.intensity = 0;
+    this.world.tvLight.visible = false;
     this.andreyLine = null;
     this.statusBanner = null;
     this.lorePopup = null;
@@ -415,7 +436,9 @@ export class MoscowEscape3DEngine {
     this.az = -9.75;
     this.aYaw = 0;
     this.navPath = [];
+    this.andrey.resetPose();
     this.andrey.root.position.set(this.ax, 0, this.az);
+    this.andrey.root.rotation.y = 0;
     this.emitSnapshot();
   }
 
@@ -1068,7 +1091,7 @@ export class MoscowEscape3DEngine {
       this.currentInteract = {
         prompt: {
           id: 'exit_hide',
-          label: `Вылезти из ${this.hidingSpot.label === 'шкаф' ? 'шкафа' : 'под кровати'}`,
+          label: this.hidingSpot.label === 'шкаф' ? 'Вылезти из шкафа' : 'Вылезти из-под кровати',
           actionType: 'hide',
         },
         exec: () => this.interact(),
@@ -1128,6 +1151,7 @@ export class MoscowEscape3DEngine {
         2.4,
         { id: h.id, label: `Спрятаться (${h.label})`, actionType: 'hide' },
         () => {
+          this.clearInputs();
           this.hidingSpot = h;
           this.yaw = h.hideYaw;
           this.pitch = 0;
@@ -1136,10 +1160,11 @@ export class MoscowEscape3DEngine {
       );
     }
 
-    // Secret Ending Prompts right when player confronts Andrey with receipt or shawarma!
+    // Secret Ending Prompts right when player confronts Andrey directly (no wall between!)
     if (!this.hidingSpot) {
       const distAndrey = Math.hypot(this.px - this.ax, this.pz - this.az);
-      if (this.hasItem('shawarma') && distAndrey < 4.1) {
+      const canSeeAndrey = distAndrey < 4.1 && !this.hasWallBetween(this.ax, this.az, this.px, this.pz);
+      if (this.hasItem('shawarma') && canSeeAndrey) {
         this.currentInteract = {
           prompt: {
             id: 'secret_shawarma',
@@ -1151,7 +1176,7 @@ export class MoscowEscape3DEngine {
         };
         return;
       }
-      if (this.hasItem('coatReceipt') && distAndrey < 3.9) {
+      if (this.hasItem('coatReceipt') && canSeeAndrey && distAndrey < 3.9) {
         this.currentInteract = {
           prompt: {
             id: 'secret_receipt',
@@ -1617,6 +1642,9 @@ export class MoscowEscape3DEngine {
 
   private handleCaught(): void {
     this.clearInputs();
+    this.lorePopup = null;
+    this.lorePopupTimer = 0;
+    this.statusBanner = null;
     horrorAudio.playCaughtScare();
     this.caughtNumber = (Math.min(3, Math.max(1, this.day)) as 1 | 2 | 3);
     this.caughtDuration = this.caughtNumber === 1 ? 3.4 : this.caughtNumber === 2 ? 4.4 : 5.6;

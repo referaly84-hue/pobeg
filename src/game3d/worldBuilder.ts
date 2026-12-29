@@ -543,7 +543,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     label: 'кровать',
     mesh: bedTrigger,
     hidePos: new THREE.Vector3(-5.5, 0.42, -11.35),
-    hideYaw: 0,
+    hideYaw: Math.PI,
     exitPos: new THREE.Vector3(-4.05, 0, -10.55),
     interactCenter: new THREE.Vector3(-5.5, 0.45, -10.8),
   });
@@ -821,10 +821,12 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   addBoxWall(-11, 9.6, 13, 0.4, facadeMat, 22, 0, false);
   addBoxWall(11, 9.6, 13, 0.4, facadeMat, 22, 0, false);
 
-  // Courtyard iron fence & escape gate
+  // Courtyard iron fence & escape gate (+ side fences flush to building walls & fence corners)
   const fenceMat = new THREE.MeshStandardMaterial({ color: 0x262933, roughness: 0.55, metalness: 0.75 });
   addDecor(-8.6, 1.0, 25.5, 13.6, 2.0, 0.2, fenceMat, true);
   addDecor(8.6, 1.0, 25.5, 13.6, 2.0, 0.2, fenceMat, true);
+  addDecor(-15.4, 1.0, 17.55, 0.24, 2.0, 16.1, fenceMat, true);
+  addDecor(15.4, 1.0, 17.55, 0.24, 2.0, 16.1, fenceMat, true);
   addDecor(-1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
   addDecor(1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
   addSwingDoor('door_yard_gate', 'Калитка к метро «Текстильщики»', -1.6, 25.5, 3.2, 'x', -Math.PI * 0.55, fenceMat, 'yardGate');
