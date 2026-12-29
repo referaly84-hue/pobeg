@@ -1,0 +1,1198 @@
+Get started with GitHub Actions
+Build, test, and deploy your code. Make code reviews, branch management, and issue triaging work the way you want. Select a workflow to get started.
+
+Skip this and set up a workflow yourself 
+
+Categories
+Deployment
+Security
+Continuous integration
+Automation
+Pages
+Search workflows
+Found 172 workflows
+SLSA Generic generator
+By Open Source Security Foundation (OpenSSF)
+
+SLSA Generic generator logo
+Generate SLSA3 provenance for your existing release workflows
+
+Go
+Datadog Synthetics
+By Datadog
+
+Datadog Synthetics logo
+Run Datadog Synthetic tests within your GitHub Actions workflow
+
+JavaScript
+Deno
+By GitHub Actions
+
+Deno logo
+Test your Deno project
+
+JavaScript
+Webpack
+By GitHub Actions
+
+Webpack logo
+Build a NodeJS project with npm and webpack.
+
+JavaScript
+Deploy Node.js to Azure Web App
+By Microsoft Azure
+
+Deploy Node.js to Azure Web App logo
+Build a Node.js project and deploy it to an Azure Web App.
+
+Deployment
+Deploy Node.js to Azure Functions App
+By Microsoft Azure
+
+Deploy Node.js to Azure Functions App logo
+Build a Node.js project and deploy it to an Azure Functions App on Windows or Linux.
+
+Deployment
+CodeQL Analysis
+By GitHub
+
+Security analysis from GitHub for C, C++, C#, Go, Java, JavaScript, TypeScript, Python, Ruby, Kotlin and Swift developers.
+
+Code scanning
+Fortify Scan
+By OpenText
+
+Fortify Scan logo
+Integrate Fortify's comprehensive static code analysis (SAST) for 33+ languages into your DevSecOps workflows.
+
+Code scanning
+SonarCloud
+By Sonar
+
+SonarCloud logo
+Static analysis of code for vulnerability detection, covering 26+ languages. Start cleaning your code in minutes!
+
+Code scanning
+SonarQube
+By Sonar
+
+SonarQube logo
+Static analysis of code for vulnerability detection, covering 26+ languages. Start cleaning your code in minutes!
+
+Code scanning
+Dependency Review
+By GitHub Actions
+
+Scans Pull Requests on each push for the introduction and/or resolution of vulnerable dependencies to the repository
+
+Dependency review
+APIsec Scan
+By APIsec
+
+APIsec Scan logo
+APIsec provides the industry’s only automated and continuous API testing platform that uncovers security vulnerabilities and logic flaws in APIs.
+
+Code scanning
+Appknox
+By Appknox
+
+Appknox logo
+Use Appknox action for faster and precise security assessments of your iOS and Android apps developed using any programming language
+
+Code scanning
+Bearer
+By Bearer
+
+Bearer logo
+Continuously run Bearer code security scanning tool (SAST) to discover, filter and prioritize security and privacy risks.
+
+Code scanning
+Codacy Security Scan
+By Codacy
+
+Codacy Security Scan logo
+Free, out-of-the-box, security analysis provided by multiple open source static analysis tools.
+
+Code scanning
+Microsoft Defender For DevOps Scan
+By Microsoft
+
+Microsoft Defender For DevOps Scan logo
+Defender for DevOps helps integrate multiple tools with GitHub Advanced Security and sends the results to Defender for Cloud dashboard.
+
+Code scanning
+DevSkim
+By Microsoft CST-E
+
+DevSkim logo
+DevSkim is a security linter that highlights common security issues in source code.
+
+Code scanning
+ESLint
+By GitHub Actions
+
+ESLint logo
+A tool for identifying and reporting the problems found in ECMAScript/JavaScript code.
+
+Code scanning
+EthicalCheck
+By APIsec
+
+EthicalCheck logo
+EthicalCheck provides the industry’s only free & automated API security testing service that uncovers security vulnerabilities using OWASP API list.
+
+Code scanning
+JFrog SAST
+By JFrog
+
+JFrog SAST logo
+Scan for security vulnerabilities in source code using JFrog SAST
+
+Code scanning
+Mayhem for API
+By ForAllSecure
+
+Mayhem for API logo
+Automatically test your REST APIs with your OpenAPI specs and Postman collections.
+
+Code scanning
+NeuraLegion
+By NeuraLegion
+
+NeuraLegion logo
+Scans any target, whether Web Apps, APIs (REST. & SOAP, GraphQL & more), Web sockets or mobile, providing actionable reports
+
+Code scanning
+njsscan
+By NodeJSScan
+
+njsscan logo
+nodejsscan is a static security code scanner that finds insecure code patterns in your Node.js applications.
+
+Code scanning
+NowSecure Mobile SBOM
+By NowSecure
+
+NowSecure Mobile SBOM logo
+Generate a Mobile SBOM for an application and submit to Dependency Graph
+
+Code scanning
+NowSecure
+By NowSecure
+
+NowSecure logo
+The NowSecure Action delivers fast, accurate, automated security analysis of iOS and Android apps coded in any language
+
+Code scanning
+OSV Scanner
+By Google
+
+OSV Scanner logo
+Vulnerability scanner for your dependencies using data provided by https://osv.dev
+
+Code scanning
+Semgrep
+By Returntocorp
+
+Semgrep logo
+Continuously run Semgrep to find bugs and enforce secure code standards. Start with 1k+ community rules or write your own in a few minutes.
+
+Code scanning
+Snyk Security
+By Snyk
+
+Snyk Security logo
+Detect vulnerabilities across your applications and infrastructure with the Snyk platform.
+
+Code scanning
+StackHawk
+By StackHawk
+
+StackHawk logo
+Integrate dynamic application security testing (DAST) and API security testing into your CI pipeline with StackHawk
+
+Code scanning
+Xanitizer
+By RIGS IT
+
+Xanitizer logo
+Automatically scan your code for vulnerabilities and generate compliance reports with the static security analysis tool Xanitizer (SAST).
+
+Code scanning
+Static HTML
+By GitHub Actions
+
+Static HTML logo
+Deploy static files in a repository without a build.
+
+HTML
+Jekyll using Docker image
+By GitHub Actions
+
+Jekyll using Docker image logo
+Package a Jekyll site using the jekyll/builder Docker image.
+
+HTML
+Jscrambler Code Integrity
+By Jscrambler
+
+Jscrambler Code Integrity logo
+Protect your JavaScript Application with polymorphic obfuscation, code locks, and self-defensive techniques
+
+Code scanning
+Deploy to Amazon ECS
+By Amazon Web Services
+
+Deploy to Amazon ECS logo
+Deploy a container to an Amazon ECS service powered by AWS Fargate or Amazon EC2.
+
+Deployment
+Build and Deploy to GKE
+By Google Cloud
+
+Build and Deploy to GKE logo
+Build a docker container, publish it to Google Container Registry, and deploy to GKE.
+
+Deployment
+Terraform
+By HashiCorp
+
+Terraform logo
+Set up Terraform CLI in your GitHub Actions workflow.
+
+Deployment
+Deploy to Alibaba Cloud ACK
+By Alibaba Cloud
+
+Deploy to Alibaba Cloud ACK logo
+Deploy a container to Alibaba Cloud Container Service for Kubernetes (ACK).
+
+Deployment
+Deploy to IBM Cloud Kubernetes Service
+By IBM
+
+Deploy to IBM Cloud Kubernetes Service logo
+Build a docker container, publish it to IBM Cloud Container Registry, and deploy to IBM Cloud Kubernetes Service.
+
+Deployment
+Tencent Kubernetes Engine
+By Tencent Cloud
+
+Tencent Kubernetes Engine logo
+This workflow will build a docker container, publish and deploy it to Tencent Kubernetes Engine (TKE).
+
+Deployment
+OpenShift
+By Red Hat
+
+OpenShift logo
+Build a Docker-based project and deploy it to OpenShift.
+
+Deployment
+GitHub Pages Jekyll
+By GitHub Actions
+
+GitHub Pages Jekyll logo
+Package a Jekyll site with GitHub Pages dependencies preinstalled.
+
+Dart
+By GitHub Actions
+
+Dart logo
+Build and test a Dart project with Pub.
+
+Dart
+Stale
+By GitHub Actions
+
+Checks for stale issues and pull requests
+
+Automation
+Detekt
+By Detekt
+
+Detekt logo
+Static code analysis for Kotlin
+
+Code scanning
+iOS
+By GitHub Actions
+
+iOS logo
+Build and test an iOS application using xcodebuild and any available iPhone simulator.
+
+Bandit Scan
+By abirismyname
+
+Bandit Scan logo
+Bandit is free software designed to find common security issues in Python code, maintained by PyCQA
+
+Code scanning
+Anchore Syft SBOM Scan
+By Anchore
+
+Anchore Syft SBOM Scan logo
+Produce Software Bills of Materials based on Anchore's open source Syft tool.
+
+Code scanning
+SLSA Go releaser
+By Open Source Security Foundation (OpenSSF)
+
+SLSA Go releaser logo
+Compile your Go project using a SLSA3 compliant builder
+
+Go
+Simple workflow
+By GitHub
+
+Simple workflow logo
+Start with a file with the minimum necessary structure.
+
+Super Linter - Run Linters for several languages
+By GitHub Actions
+
+Run linters for several languages on your code base for changed files
+
+Veracode Static Analysis
+By Veracode
+
+Veracode Static Analysis logo
+Get fast feedback on flaws with Veracode Static Analysis and the pipeline scan. Break the build based on flaw severity and CWE category.
+
+Code scanning
+Contrast Scan
+By Contrast Security Inc
+
+Contrast Scan logo
+Scans Pull Requests on each push for the introduction and/or resolution of vulnerabilities to the repository.
+
+Code scanning
+.NET
+By GitHub Actions
+
+.NET logo
+Build and test a .NET or ASP.NET Core project.
+
+C#
+Publish Java Package with Gradle
+By GitHub Actions
+
+Publish Java Package with Gradle logo
+Build a Java Package using Gradle and publish to GitHub Packages.
+
+Java
+Policy Validator for Terraform
+By Amazon Web Services
+
+Policy Validator for Terraform logo
+Validate AWS IAM Policies in Terraform Templates powered IAM Access Analyzer
+
+Code scanning
+Android CI
+By GitHub Actions
+
+Android CI logo
+Build an Android project with Gradle.
+
+Java
+puppet-lint
+By GitHub Actions
+
+puppet-lint logo
+Puppet Lint tests Puppet code against the recommended Puppet language style guide.
+
+Code scanning
+Microsoft C++ Code Analysis
+By Microsoft
+
+Microsoft C++ Code Analysis logo
+Code Analysis with the Microsoft C & C++ Compiler for CMake based projects.
+
+Code scanning
+Datree
+By Datree
+
+Datree logo
+Detect misconfigurations in your Kubernetes manifests and present them in Github code scanning
+
+Code scanning
+CMake based, multi-platform projects
+By GitHub Actions
+
+CMake based, multi-platform projects logo
+Build and test a CMake based project on multiple platforms.
+
+C
+Deploy to AKS with Helm
+By Microsoft Azure
+
+Deploy to AKS with Helm logo
+Deploy an application to an Azure Kubernetes Service cluster using Helm
+
+Deployment
+Deploy to AKS
+By Microsoft Azure
+
+Deploy to AKS logo
+Deploy an application to an Azure Kubernetes Service cluster
+
+Deployment
+Swift
+By GitHub Actions
+
+Swift logo
+Build and test a Swift Package.
+
+Swift
+CMake based, single-platform projects
+By GitHub Actions
+
+CMake based, single-platform projects logo
+Build and test a CMake based project on a single-platform.
+
+C
+Elixir
+By GitHub Actions
+
+Elixir logo
+Build and test an Elixir project with Mix.
+
+Elixir
+Greetings
+By GitHub Actions
+
+Greets users who are first time contributors to the repo
+
+Automation
+Ruby Gem
+By GitHub Actions
+
+Ruby Gem logo
+Pushes a Ruby Gem to RubyGems and GitHub Package Registry.
+
+Ruby
+Trivy
+By Aqua Security
+
+Trivy logo
+Scan Docker container images for vulnerabilities in OS packages and language dependencies with Trivy from Aqua Security.
+
+Code scanning
+AI issue summary
+By GitHub Actions
+
+Summarizes new issues
+
+Automation
+clj-holmes
+By Matheus Bernardes
+
+clj-holmes logo
+A Static Application Security Testing tool to find vulnerable Clojure code via rules that use a simple pattern language.
+
+Code scanning
+Build projects with Make
+By GitHub Actions
+
+Build projects with Make logo
+Build and test a project using Make.
+
+Makefile
+OSSF Scorecard
+By Open Source Security Foundation (OpenSSF)
+
+OSSF Scorecard logo
+Scorecard is a static supply-chain security analysis tool to assess the security posture of your project
+
+Code scanning
+Deploy to AKS with Kustomize
+By Microsoft Azure
+
+Deploy to AKS with Kustomize logo
+Deploy an application to an Azure Kubernetes Service cluster using Kustomize
+
+Deployment
+Deploy to Cloud Run from Source
+By Google Cloud
+
+Deploy to Cloud Run from Source logo
+Deploy to Google Cloud Run directly from source.
+
+Deployment
+Ruby on Rails
+By GitHub Actions
+
+Ruby on Rails logo
+Build, lint, and test a Rails application
+
+Ruby
+Java with Maven
+By GitHub Actions
+
+Java with Maven logo
+Build and test a Java project with Apache Maven.
+
+Java
+Java with Ant
+By GitHub Actions
+
+Java with Ant logo
+Build and test a Java project with Apache Ant.
+
+Java
+Pyre
+By Meta
+
+Pyre logo
+Pyre is a performant type checker for Python compliant with PEP 484. Pyre can analyze codebases with millions of lines of code incrementally – providing instantaneous feedback to developers as they write code.
+
+Code scanning
+Crystal
+By GitHub Actions
+
+Crystal logo
+Build and test a Crystal project.
+
+Crystal
+Symfony
+By GitHub Actions
+
+Symfony logo
+Test a Symfony project.
+
+PHP
+Publish Docker Container
+By GitHub Actions
+
+Publish Docker Container logo
+Build, test and push Docker image to GitHub Packages.
+
+Dockerfile
+42Crunch API Security Audit
+By 42Crunch
+
+42Crunch API Security Audit logo
+Use the 42Crunch Audit to perform static API security testing (SAST) on OpenAPI/Swagger files.
+
+Code scanning
+Haskell Dockerfile Linter
+By GitHub Actions
+
+Haskell Dockerfile Linter logo
+A smarter Dockerfile linter that helps you build best practice Docker images.
+
+Code scanning
+Python package
+By GitHub Actions
+
+Python package logo
+Create and test a Python package on multiple Python versions.
+
+Python
+Python Package using Anaconda
+By GitHub Actions
+
+Python Package using Anaconda logo
+Create and test a Python package on multiple Python versions using Anaconda for package management.
+
+Python
+Labeler
+By GitHub Actions
+
+Labels pull requests based on the files changed
+
+Automation
+MSBuild based projects
+By GitHub Actions
+
+MSBuild based projects logo
+Build a MSBuild based project.
+
+C
+mdBook
+By GitHub Actions
+
+mdBook logo
+Package a site using mdBook.
+
+Publish Java Package with Maven
+By GitHub Actions
+
+Publish Java Package with Maven logo
+Build a Java Package using Maven and publish to GitHub Packages.
+
+Java
+zScan
+By Zimperium
+
+zScan logo
+The zimperium-zscan GitHub action scans your mobile app binary (iOS or Android) and identifies security, privacy, and compliance-related vulnerabilities. ​
+
+Code scanning
+Debricked Scan
+By OpenText
+
+Debricked Scan logo
+Integrate with Debricked's state of the art AI-powered Software Composition Analysis to automate your security.
+
+Code scanning
+Django
+By GitHub Actions
+
+Django logo
+Build and Test a Django Project
+
+Python
+PHPMD
+By GitHub Actions
+
+PHPMD logo
+A spin-off project of PHP Depend and aims to be a PHP equivalent of the well known Java tool PMD.
+
+Code scanning
+Ruby
+By GitHub Actions
+
+Ruby logo
+Build and test a Ruby project with Rake.
+
+Ruby
+Deploy to AKS with Kompose
+By Microsoft Azure
+
+Deploy to AKS with Kompose logo
+Deploy an application to an Azure Kubernetes Service cluster using Kompose
+
+Deployment
+Brakeman
+By Brakeman
+
+Brakeman logo
+Brakeman is a static analysis security vulnerability scanner for Ruby on Rails applications.
+
+Code scanning
+Laravel
+By GitHub Actions
+
+Laravel logo
+Test a Laravel project.
+
+PHP
+Pysa
+By Meta
+
+Pysa logo
+Python Static Analyzer (Pysa) is a security-focused static analysis tool that tracks flows of data from where they originate to where they terminate in a dangerous location.
+
+Code scanning
+tfsec
+By tfsec
+
+tfsec logo
+A static analysis security scanner for your Terraform code. Discover problems with your infrastructure before hackers do.
+
+Code scanning
+Frogbot Scan and Fix
+By JFrog
+
+Frogbot Scan and Fix logo
+Automatically creates pull requests with fixes for vulnerable project dependencies. Uses JFrog Xray to scan the project. Included as part of JFrog's free subscription.
+
+Code scanning
+clj-watson
+By GitHub Actions
+
+clj-watson logo
+Scan Clojure/Clojurescript projects for vulnerable direct/transitive dependencies.
+
+Code scanning
+Ada
+By GitHub Actions
+
+Ada logo
+Build Ada project with GPRbuild.
+
+Ada
+Manual workflow
+By GitHub Actions
+
+Simple workflow that is manually triggered.
+
+Automation
+Deploy a Python app to an Azure Web App
+By Microsoft Azure
+
+Deploy a Python app to an Azure Web App logo
+Build a Python app and deploy it to an Azure Web App.
+
+Deployment
+NuxtJS
+By GitHub Actions
+
+NuxtJS logo
+Package a NuxtJS site.
+
+OSSAR
+By GitHub
+
+Run multiple open source security static analysis tools without the added complexity with OSSAR (Open Source Static Analysis Runner).
+
+Code scanning
+Sobelow
+By nccgroup
+
+Sobelow logo
+Sobelow is a security-focused static analysis tool for the Phoenix framework.
+
+Code scanning
+CodeScan
+By CodeScan Enterprises, LLC
+
+CodeScan logo
+CodeScan allows for better visibility on your code quality checks based on your custom rulesets.
+
+Code scanning
+Hugo
+By GitHub Actions
+
+Hugo logo
+Package a Hugo site.
+
+CxSAST
+By Checkmarx
+
+CxSAST logo
+Scan your code with Checkmarx CxSAST and see your results in the GitHub security tab.
+
+Code scanning
+Sysdig Inline Scan
+By Sysdig
+
+Sysdig Inline Scan logo
+Performs analysis on locally built container image and posts the results in SARIF report
+
+Code scanning
+lintr
+By GitHub Actions
+
+lintr logo
+lintr provides static code analysis for R.
+
+Code scanning
+Deploy container to Azure Functions App
+By Microsoft Azure
+
+Deploy container to Azure Functions App logo
+Build a container and deploy it to an Azure Functions App on Linux.
+
+Deployment
+Build and Deploy with Octopus Deploy
+By Octopus Deploy
+
+Build and Deploy with Octopus Deploy logo
+Build a docker container, create a release in Octopus Deploy and deploy it to your environment.
+
+Deployment
+Deploy web app to Azure Static Web Apps
+By Microsoft Azure
+
+Deploy web app to Azure Static Web Apps logo
+Build and deploy web application to an Azure Static Web App.
+
+Deployment
+Jekyll
+By GitHub Actions
+
+Jekyll logo
+Package a Jekyll site.
+
+Python application
+By GitHub Actions
+
+Python application logo
+Create and test a Python application.
+
+Python
+cloudrail
+By Indeni Cloudrail
+
+cloudrail logo
+Cloudrail can be used to scan your infrastructure-as-code files for potential security and compliance issues.
+
+Code scanning
+Haskell
+By GitHub Actions
+
+Haskell logo
+Build and test a Haskell project with Cabal.
+
+Haskell
+Node.js
+By GitHub Actions
+
+Node.js logo
+Build and test a Node.js project with npm.
+
+JavaScript
+Snyk Container
+By Snyk
+
+Snyk Container logo
+Detect vulnerabilities in your container images and surface the issues in GitHub code scanning.
+
+Code scanning
+D
+By GitHub Actions
+
+D logo
+Build and test a D project with dub.
+
+D
+Synopsys Intelligent Security Scan Action
+By Synopsys
+
+Synopsys Intelligent Security Scan Action logo
+The Synopsys Intelligent Security Scan Action helps selectively perform SAST and SCA scans, triggered during a variety of GitHub Platform events
+
+Code scanning
+Zscaler IaC Scan
+By Zscaler CWP
+
+Zscaler IaC Scan logo
+Scan your Infrastructure as Code files using Zscaler Infrastructure as Code (IaC) Scan app
+
+Code scanning
+Java with Gradle
+By GitHub Actions
+
+Java with Gradle logo
+Build and test a Java project using a Gradle wrapper script.
+
+Java
+Red Hat CodeReady Dependency Analytics
+By Red Hat
+
+Red Hat CodeReady Dependency Analytics logo
+Scan your project's dependencies with CodeReady Dependency Analytics.
+
+Code scanning
+Docker image
+By GitHub Actions
+
+Docker image logo
+Build a Docker image to deploy, run, or push to a registry.
+
+Dockerfile
+Flawfinder
+By David A. Wheeler
+
+Flawfinder logo
+Flawfinder is a simple program that scans C/C++ source code and reports potential security flaws.
+
+Code scanning
+Deploy a container to an Azure Web App
+By Microsoft Azure
+
+Deploy a container to an Azure Web App logo
+Build a container and deploy it to an Azure Web App.
+
+Deployment
+Build and Deploy to Cloud Run
+By Google Cloud
+
+Build and Deploy to Cloud Run logo
+Build a Docker container, publish it to Google Artifact Registry, and deploy to Google Cloud Run.
+
+Deployment
+Policy Validator for CloudFormation
+By Amazon Web Services
+
+Policy Validator for CloudFormation logo
+Validate AWS IAM Policies in CloudFormation Templates powered IAM Access Analyzer
+
+Code scanning
+Astro
+By GitHub Actions
+
+Astro logo
+Deploy an Astro site.
+
+Astro
+Scala
+By GitHub Actions
+
+Scala logo
+Build and test a Scala project with SBT.
+
+Scala
+PSScriptAnalyzer
+By Microsoft Corporation
+
+PSScriptAnalyzer logo
+A static code checker for PowerShell modules and scripts. PSScriptAnalyzer checks the quality of PowerShell code by running a set of rules.
+
+Code scanning
+.NET Desktop
+By GitHub Actions
+
+.NET Desktop logo
+Build, test, sign and publish a desktop application built on .NET.
+
+C#
+Publish Node.js Package
+By GitHub Actions
+
+Publish Node.js Package logo
+Publishes a Node.js package to npm.
+
+JavaScript
+Credo Scan
+By Credo
+
+Credo Scan logo
+Credo is a static code analysis tool for the Elixir language with a focus on teaching and code consistency.
+
+Code scanning
+Endor Labs scan
+By Endor Labs
+
+Endor Labs scan logo
+Identify, prioritize and address open source and code governance issues with Endor Labs.
+
+Code scanning
+Synopsys Action
+By Synopsys
+
+Synopsys Action logo
+The Synopsys GitHub Action allows you to configure your pipeline to run Synopsys security testing and take action on the security results
+
+Code scanning
+Gatsby
+By GitHub Actions
+
+Gatsby logo
+Package a Gatsby site.
+
+Deploy a PHP app to an Azure Web App
+By Microsoft Azure
+
+Deploy a PHP app to an Azure Web App logo
+Build a PHP app and deploy it to an Azure Web App.
+
+Deployment
+SecurityCodeScan
+By @security-code-scan
+
+SecurityCodeScan logo
+Vulnerability Patterns Detector for C# and VB.NET
+
+Code scanning
+Xcode - Build and Analyze
+By GitHub Actions
+
+Xcode - Build and Analyze logo
+Build Xcode project using xcodebuild
+
+Objective-C
+Deploy Java app to Azure Functions App
+By Microsoft Azure
+
+Deploy Java app to Azure Functions App logo
+Build a Java project and deploy it to an Azure Functions App on Windows or Linux.
+
+Deployment
+Go
+By GitHub Actions
+
+Go logo
+Build a Go project.
+
+Go
+Kubesec
+By Controlplane
+
+Kubesec logo
+Security risk analysis for Kubernetes resources. Submit pod-types (such as deployment, cronjob) to receive an itemised security risk score.
+
+Code scanning
+Anchore Grype Vulnerability Scan
+By Anchore
+
+Anchore Grype Vulnerability Scan logo
+Produce source and container vulnerability reports based on Anchore's open source Grype tool.
+
+Code scanning
+Deploy a .NET Core app to an Azure Web App
+By Microsoft Azure
+
+Deploy a .NET Core app to an Azure Web App logo
+Build a .NET Core project and deploy it to an Azure Web App.
+
+Deployment
+Deploy PowerShell app to Azure Functions App
+By Microsoft Azure
+
+Deploy PowerShell app to Azure Functions App logo
+Deploy a PowerShell project to an Azure Functions App on Windows or Linux.
+
+Deployment
+C/C++ with Make
+By GitHub Actions
+
+C/C++ with Make logo
+Build and test a C/C++ project using Make.
+
+C
+Checkmarx
+By Checkmarx
+
+Checkmarx logo
+Beat vulnerabilities with more secure code.Scan your code with Checkmarx One and see results in the GitHub code scanning.
+
+Code scanning
+Deploy a Java .jar app to an Azure Web App
+By Microsoft Azure
+
+Deploy a Java .jar app to an Azure Web App logo
+Build a Java project and deploy it to an Azure Web App.
+
+Deployment
+Deploy .NET Core app to Azure Functions App
+By Microsoft Azure
+
+Deploy .NET Core app to Azure Functions App logo
+Build a .NET Core project and deploy it to an Azure Functions App on Windows or Linux.
+
+Deployment
+Black Duck Security Scan Workflow
+By Black Duck Software, Inc.
+
+Black Duck Security Scan Workflow logo
+The Black Duck Security Scan GitHub Action allows you to configure your pipeline to run Black Duck Security Scan and take action on the security results
+
+Code scanning
+Psalm Security Scan
+By psalm
+
+Psalm Security Scan logo
+Psalm is a static analysis tool for finding errors in PHP applications
+
+Code scanning
+Rust
+By GitHub Actions
+
+Rust logo
+Build and test a Rust project with Cargo.
+
+Rust
+Next.js
+By GitHub Actions
+
+Next.js logo
+Package a Next.js site.
+
+Prisma Cloud IaC Scan
+By Palo Alto Prisma Cloud
+
+Prisma Cloud IaC Scan logo
+Scan your Infrastructure as Code files with Prisma Cloud to detect security issues
+
+Code scanning
+Erlang
+By GitHub Actions
+
+Erlang logo
+Build and test an Erlang project with rebar.
+
+Erlang
+Publish Python Package
+By GitHub Actions
+
+Publish Python Package logo
+Publish a Python Package to PyPI on release.
+
+Python
+R package
+By GitHub Actions
+
+R package logo
+Create and test an R package on multiple R versions.
+
+R
+RuboCop Linting
+By arthurnn
+
+RuboCop Linting logo
+A Ruby static code analyzer and formatter, based on the community Ruby style guide.
+
+Code scanning
+Snyk Infrastructure as Code
+By Snyk
+
+Snyk Infrastructure as Code logo
+Detect vulnerabilities in your infrastructure as code files and surface the issues in GitHub code scanning.
+
+Code scanning
+Pylint
+By GitHub Actions
+
+Pylint logo
+Lint a Python application with pylint.
+
+Python
+Clojure
+By GitHub Actions
+
+Clojure logo
+Build and test a Clojure project with Leiningen.
+
+Clojure
+Publish Node.js Package to GitHub Packages
+By GitHub Actions
+
+Publish Node.js Package to GitHub Packages logo
+Publishes a Node.js package to GitHub Packages.
+
+JavaScript
+rust-clippy
+By GitHub Actions
+
+rust-clippy logo
+A collection of lints to catch common mistakes and improve your Rust code.
+
+Code scanning
+PHP
+By GitHub Actions
+
+PHP logo
+Build and test a PHP application using Composer
+
+PHP
+SOOS DAST Scan
+By SOOS
+
+SOOS DAST Scan logo
+SOOS DAST is the easy-to-integrate no-limit web vulnerability scanner. Integrate SOOS DAST with your CI pipeline to find vulnerabilities by scanning a web app or APIs.
+
+Code scanning
+mobsf
+By mobsf
+
+mobsf logo
+Mobile Security Framework (MobSF) is an automated, all-in-one mobile application (Android/iOS/Windows) pen-testing, malware analysis and security assessment framework capable of performing static and dynamic analysis.
+
+Code scanning
+pmd
+By pmd
+
+pmd logo
+PMD is a static source code analyzer. It supports Java, JavaScript, Apex and Visualforce, Modelica, PLSQL, Apache Velocity, XML, XSL, Scala.
+
+Code scanning
+Deploy Python app to Azure Functions App
+By Microsoft Azure
+
+Deploy Python app to Azure Functions App logo
+Build a Python app and deploy it to an Azure Functions App on Linux.
+
+Deployment

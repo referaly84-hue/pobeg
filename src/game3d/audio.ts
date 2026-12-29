@@ -162,11 +162,34 @@ class HorrorAudioEngine {
     this.tone(110, 42, 0.65, 'square', 0.1, 0.05);
     try {
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate([180, 50, 220]);
+        navigator.vibrate([120, 40, 90, 40, 260]);
       }
     } catch {
       // Ignore
     }
+  }
+
+  playGrabShake(): void {
+    this.tone(140, 68, 0.13, 'triangle', 0.13, 0);
+    this.tone(90, 52, 0.11, 'square', 0.06, 0.02);
+  }
+
+  playSlapImpact(): void {
+    this.tone(520, 88, 0.14, 'sawtooth', 0.18, 0);
+    this.tone(190, 42, 0.24, 'square', 0.15, 0.01);
+    this.tone(72, 28, 0.36, 'sine', 0.2, 0.02);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([220, 60, 140]);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  playFloorThud(): void {
+    this.tone(92, 26, 0.42, 'sine', 0.22, 0);
+    this.tone(130, 38, 0.22, 'triangle', 0.14, 0.01);
   }
 
   playVictory(): void {

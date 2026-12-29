@@ -47,6 +47,10 @@ export interface Game3DSnapshot {
   statusBanner: string | null;
   andreyLine: string | null;
   caughtFlash: boolean;
+  caughtStage: 0 | 1 | 2 | 3; // 0 none, 1 grab, 2 shake/lecture, 3 throw/floor
+  caughtBlackout: number; // 0..1 eyelids closing
+  caughtImpactFlash: number; // 0..1 hit flash
+  caughtFinal: boolean;
   soundEnabled: boolean;
 }
 

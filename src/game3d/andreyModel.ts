@@ -17,6 +17,7 @@ export interface AndreyRig {
     chasing: boolean,
     searching: boolean
   ) => void;
+  updateCaughtPose: (t: number, day: number) => void;
 }
 
 export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
@@ -64,22 +65,24 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
     metalness: 0.16,
   });
 
+  // Warm fair skin matched directly to Andrey's photo cheeks/neck
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xe2bea6,
+    color: 0xdcb6a3,
     roughness: 0.76,
-    metalness: 0.02,
+    metalness: 0.0,
   });
 
+  // Ash-brown hair matched to Andrey's real photo hair
   const hairMat = new THREE.MeshStandardMaterial({
-    color: 0x5c4a3c,
-    roughness: 0.86,
-    metalness: 0.02,
+    color: 0x57473a,
+    roughness: 0.88,
+    metalness: 0.0,
   });
 
   const hairLightMat = new THREE.MeshStandardMaterial({
-    color: 0x76604d,
-    roughness: 0.84,
-    metalness: 0.02,
+    color: 0x705c4c,
+    roughness: 0.85,
+    metalness: 0.0,
   });
 
   const buttonMat = new THREE.MeshStandardMaterial({
@@ -107,7 +110,7 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
   shadowDisc.position.y = 0.015;
   root.add(shadowDisc);
 
-  // ---- LEGS & DRESS SHOES (articulated at hips y = 0.86) ----
+  // ---- LEGS & DRESS SHOES ----
   const buildLeg = (side: -1 | 1): THREE.Group => {
     const hip = new THREE.Group();
     hip.position.set(side * 0.125, 0.86, 0);
@@ -134,7 +137,7 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
   const rightLeg = buildLeg(1);
   root.add(leftLeg, rightLeg);
 
-  // ---- OVERCOAT LOWER SKIRT (sways when walking!) ----
+  // ---- OVERCOAT LOWER SKIRT ----
   const skirtGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.56, 16);
   skirtGeo.scale(1.06, 1, 0.68);
   const coatSkirt = new THREE.Mesh(skirtGeo, tweedMat);
@@ -148,7 +151,7 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
   torso.castShadow = true;
   root.add(torso);
 
-  // Sharp structured shoulder pads matching Andrey's real overcoat silhouette
+  // Sharp structured shoulder pads
   for (const side of [-1, 1] as const) {
     const pad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.255), tweedDarkMat);
     pad.position.set(side * 0.23, 1.45, 0);
@@ -199,7 +202,7 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
   tieBlade.position.set(0, 1.425, 0.143);
   root.add(tieBlade);
 
-  // Tailored notched lapels framing the shirt & red tie
+  // Tailored notched lapels
   for (const side of [-1, 1] as const) {
     const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.34, 0.032), tweedDarkMat);
     lapel.position.set(side * 0.095, 1.34, 0.142);
@@ -208,13 +211,13 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
     root.add(lapel);
   }
 
-  // Silver metallic lapel pin (Andrey's real left lapel!)
+  // Silver metallic lapel pin on left lapel
   const lapelPin = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.015, 12), silverPinMat);
   lapelPin.rotation.x = Math.PI / 2;
   lapelPin.position.set(0.125, 1.415, 0.165);
   root.add(lapelPin);
 
-  // 3 Grey round buttons down center front
+  // 3 Grey round buttons
   for (let i = 0; i < 3; i++) {
     const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 12), buttonMat);
     btn.rotation.x = Math.PI / 2;
@@ -222,7 +225,7 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
     root.add(btn);
   }
 
-  // Funny photo-accurate black paper store tag swinging from center button!
+  // Hanging black store price tag
   const tagMat = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.72, metalness: 0.1 });
   const priceTag = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.12, 0.008), tagMat);
   priceTag.position.set(0.01, 0.99, 0.165);
@@ -259,85 +262,77 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
   const rightArm = buildArm(1);
   root.add(leftArm, rightArm);
 
-  // ---- HEAD WITH REAL PHOTO FACE & 3D PARTED CURTAINS HAIR ----
+  // ---- HEAD: PHOTO-ACCURATE CURVED FRONT SHIELD + 3D BACK/SIDE HAIR ----
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.52, 0);
+  headGroup.position.set(0, 1.50, 0);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, 0.11, 12), skinMat);
-  neck.position.y = 0.02;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.075, 0.11, 12), skinMat);
+  neck.position.y = 0.03;
   headGroup.add(neck);
 
-  // Base sculpted skull
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.132, 22, 18), skinMat);
-  skull.scale.set(0.92, 1.08, 0.96);
-  skull.position.y = 0.16;
+  // Compact backing skull tucked cleanly behind the face shield
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 16), skinMat);
+  skull.scale.set(0.92, 1.06, 0.88);
+  skull.position.set(0, 0.175, -0.02);
   skull.castShadow = true;
   headGroup.add(skull);
 
-  // Ears
-  for (const side of [-1, 1] as const) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), skinMat);
-    ear.scale.set(0.55, 1.2, 0.8);
-    ear.position.set(side * 0.118, 0.16, -0.01);
-    headGroup.add(ear);
-  }
-
-  // Real cropped face photo mapped seamlessly onto curved front face shell!
-  if (textures.andreyFace) {
-    const faceGeo = new THREE.SphereGeometry(0.1345, 22, 18, -Math.PI * 0.34, Math.PI * 0.68, Math.PI * 0.18, Math.PI * 0.66);
-    faceGeo.scale(0.92, 1.08, 0.96);
-    // Rotate so spherical center points straight toward +Z
-    faceGeo.rotateY(Math.PI * 0.5);
-    const faceMat = new THREE.MeshStandardMaterial({
-      map: textures.andreyFace,
-      transparent: true,
-      alphaTest: 0.05,
-      roughness: 0.72,
-      metalness: 0.0,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    });
-    const faceMesh = new THREE.Mesh(faceGeo, faceMat);
-    faceMesh.position.y = 0.16;
-    headGroup.add(faceMesh);
-  }
-
-  // 3D Volumetric Center-Parted Curtains Hair (looks natural from front, side & rear!)
-  const backHair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.142, 18, 16, Math.PI * 0.72, Math.PI * 1.56, 0, Math.PI * 0.72),
-    hairMat
-  );
-  backHair.scale.set(0.98, 1.06, 1.02);
-  backHair.position.set(0, 0.175, -0.018);
-  backHair.rotation.y = 0;
+  // 3D volumetric back/crown/side hair strictly BEHIND z <= 0.035 so it NEVER covers Andrey's photo eyes or forehead!
+  const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.138, 18, 14), hairMat);
+  backHair.scale.set(0.98, 1.04, 0.92);
+  backHair.position.set(0, 0.195, -0.045);
   headGroup.add(backHair);
 
-  const crownHair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.142, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
-    hairLightMat
-  );
-  crownHair.scale.set(1.0, 0.92, 1.04);
-  crownHair.position.set(0, 0.19, 0.005);
-  headGroup.add(crownHair);
+  const crownBack = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 12), hairLightMat);
+  crownBack.scale.set(1.06, 0.65, 0.84);
+  crownBack.position.set(0, 0.275, -0.04);
+  headGroup.add(crownBack);
 
-  // Left & Right sweeping parted curtain bangs framing Andrey's forehead/eyes
   for (const side of [-1, 1] as const) {
-    const bang = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), side < 0 ? hairLightMat : hairMat);
-    bang.scale.set(0.95, 0.72, 0.92);
-    bang.position.set(side * 0.068, 0.235, 0.088);
-    bang.rotation.z = side * -0.42;
-    bang.rotation.y = side * 0.35;
-    headGroup.add(bang);
+    const sideHair = new THREE.Mesh(new THREE.SphereGeometry(0.076, 12, 10), hairMat);
+    sideHair.scale.set(0.62, 1.28, 1.08);
+    sideHair.position.set(side * 0.114, 0.195, -0.02);
+    headGroup.add(sideHair);
+  }
 
-    const sideLock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.14, 0.13), hairMat);
-    sideLock.position.set(side * 0.118, 0.195, 0.025);
-    sideLock.rotation.z = side * 0.12;
-    headGroup.add(sideLock);
+  // Real photo face + parted bangs mapped onto gently curved planar-UV shield (ZERO spherical distortion!)
+  if (textures.andreyFace) {
+    const faceW = 0.278;
+    const faceH = 0.308; // Matches 410:455 natural aspect ratio of andrey_face_clean.png
+    const faceGeo = new THREE.PlaneGeometry(faceW, faceH, 16, 16);
+    const pos = faceGeo.attributes.position as THREE.BufferAttribute;
+    const halfW = faceW / 2;
+    const halfH = faceH / 2;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const nx = vx / halfW;
+      const ny = vy / halfH;
+      // Gentle convex horizontal wrap (keeps face 100% undistorted front-on and natural from side angles)
+      const curveZ = (1 - nx * nx) * 0.052 - ny * ny * 0.012;
+      pos.setZ(i, curveZ);
+    }
+    faceGeo.computeVertexNormals();
+
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: textures.andreyFace,
+      emissive: 0xffffff,
+      emissiveMap: textures.andreyFace,
+      emissiveIntensity: 0.26, // Keeps eyes & features crisp and recognizable even in dim rooms
+      transparent: true,
+      alphaTest: 0.08,
+      roughness: 0.68,
+      metalness: 0.0,
+      side: THREE.FrontSide,
+    });
+
+    const faceMesh = new THREE.Mesh(faceGeo, faceMat);
+    faceMesh.position.set(0, 0.192, 0.072);
+    headGroup.add(faceMesh);
   }
 
   root.add(headGroup);
 
-  // Walk cycle animation state
   let walkPhase = 0;
 
   return {
@@ -376,6 +371,76 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
         headGroup.rotation.y = THREE.MathUtils.damp(headGroup.rotation.y, 0, 6, dt);
       }
       headGroup.rotation.x = chasing ? 0.06 : Math.sin(time * 1.4) * 0.03;
+    },
+    updateCaughtPose(t: number, day: number) {
+      // Dramatic 3-stage Granny-style 3D catch sequence (0..3.6s)
+      const intensity = day === 3 ? 1.25 : 1 + (day - 1) * 0.12;
+      if (t < 0.48) {
+        // Stage 1: Lunge forward & grab player by the collar with BOTH hands!
+        const p = Math.min(1, t / 0.35);
+        const ease = 1 - Math.pow(1 - p, 3);
+        leftArm.rotation.x = -1.42 * ease;
+        rightArm.rotation.x = -1.42 * ease;
+        leftArm.rotation.z = 0.28 * ease;
+        rightArm.rotation.z = -0.28 * ease;
+        headGroup.rotation.x = -0.1 * ease;
+        headGroup.rotation.y = 0;
+        headGroup.rotation.z = 0;
+        coatSkirt.rotation.x = -0.1 * ease;
+        priceTag.rotation.z = Math.sin(t * 26) * 0.42;
+      } else if (t < 1.55) {
+        // Stage 2: Violently shake player side-to-side & stern head shake!
+        const st = t - 0.48;
+        const shake = Math.sin(st * (22 * intensity));
+        leftArm.rotation.x = -1.48 + shake * 0.22;
+        rightArm.rotation.x = -1.48 - shake * 0.22;
+        leftArm.rotation.z = 0.3 + shake * 0.14;
+        rightArm.rotation.z = -0.3 + shake * 0.14;
+        headGroup.rotation.y = Math.sin(st * 16) * 0.22;
+        headGroup.rotation.z = Math.sin(st * 19) * 0.12;
+        headGroup.rotation.x = 0.08 + Math.abs(shake) * 0.08;
+        coatSkirt.rotation.z = shake * 0.09;
+        priceTag.rotation.z = shake * 0.55;
+        leftLeg.rotation.x = 0.18;
+        rightLeg.rotation.x = -0.12;
+      } else if (t < 2.02) {
+        // Stage 3a: Dramatic windup — right arm pulled wide OUT to his right (+X), left holds player still!
+        const p = Math.min(1, (t - 1.55) / 0.42);
+        leftArm.rotation.x = -1.38;
+        leftArm.rotation.z = 0.26;
+        rightArm.rotation.x = -1.45 - p * 0.18;
+        rightArm.rotation.z = 0.35 + p * 0.98;
+        headGroup.rotation.y = 0.26 * p;
+        headGroup.rotation.x = -0.04;
+        coatSkirt.rotation.y = 0.22 * p;
+        priceTag.rotation.z = 0.35 * p;
+      } else if (t < 2.38) {
+        // Stage 3b: MASSIVE cross-screen strike/shove right into the camera!
+        const p = Math.min(1, (t - 2.02) / 0.16);
+        const snap = 1 - Math.pow(1 - p, 4);
+        leftArm.rotation.x = -1.32 + snap * 0.78;
+        rightArm.rotation.x = -1.62 + snap * 0.12;
+        rightArm.rotation.z = 1.33 - snap * 2.18;
+        headGroup.rotation.y = 0.26 - snap * 0.52;
+        headGroup.rotation.x = 0.14;
+        coatSkirt.rotation.y = 0.22 - snap * 0.42;
+        priceTag.rotation.z = Math.sin((t - 2.02) * 35) * 0.65;
+      } else {
+        // Stage 3c: Menacing loom looking straight DOWN at the fallen player on the floor!
+        const ft = t - 2.38;
+        leftArm.rotation.x = THREE.MathUtils.damp(leftArm.rotation.x, -0.22, 6, 0.016);
+        rightArm.rotation.x = THREE.MathUtils.damp(rightArm.rotation.x, -0.22, 6, 0.016);
+        leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, 0.12, 6, 0.016);
+        rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, -0.12, 6, 0.016);
+        coatSkirt.rotation.y = THREE.MathUtils.damp(coatSkirt.rotation.y, 0, 5, 0.016);
+        coatSkirt.rotation.z = 0;
+        headGroup.rotation.x = 0.44; // Looking down menacingly at player on floor!
+        headGroup.rotation.y = Math.sin(ft * 2.2) * 0.16;
+        headGroup.rotation.z = Math.sin(ft * 1.7) * 0.05;
+        priceTag.rotation.z = Math.sin(ft * 4.5) * 0.12;
+        leftLeg.rotation.x = 0;
+        rightLeg.rotation.x = 0;
+      }
     },
   };
 }

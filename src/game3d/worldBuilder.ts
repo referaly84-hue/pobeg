@@ -10,6 +10,13 @@ export interface AABB {
   id?: string;
 }
 
+export interface NavNode {
+  id: string;
+  x: number;
+  z: number;
+  neighbors: number[];
+}
+
 export interface DoorEntity {
   id: string;
   label: string;
@@ -55,6 +62,7 @@ export interface BuiltWorld {
   tvInteractCenter: THREE.Vector3;
   flickerLights: { light: THREE.PointLight; baseIntensity: number; speed: number }[];
   patrolPoints: THREE.Vector3[];
+  navNodes: NavNode[];
   playerSpawn: { x: number; z: number; yaw: number };
   andreySpawn: { x: number; z: number };
   yardGatePos: THREE.Vector3;
@@ -77,15 +85,25 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   const kitchenFloorMat = new THREE.MeshStandardMaterial({ map: tex.kitchenTile, roughness: 0.56, metalness: 0.04 });
   const stairwellFloorMat = new THREE.MeshStandardMaterial({ map: tex.stairwellFloor, roughness: 0.84, metalness: 0.02 });
   const ceilingMat = new THREE.MeshStandardMaterial({ map: tex.ceiling, roughness: 0.94, metalness: 0.0 });
-  const woodDarkMat = new THREE.MeshStandardMaterial({ map: tex.woodDark, roughness: 0.65, metalness: 0.04 });
-  const woodLightMat = new THREE.MeshStandardMaterial({ color: 0x8a6544, roughness: 0.72, metalness: 0.02 });
+  const woodDarkMat = new THREE.MeshStandardMaterial({ map: tex.woodDark, roughness: 0.62, metalness: 0.04 });
+  const woodLightMat = new THREE.MeshStandardMaterial({ color: 0x8d6744, roughness: 0.72, metalness: 0.02 });
+  const woodTrimMat = new THREE.MeshStandardMaterial({ color: 0x3b2414, roughness: 0.7, metalness: 0.02 });
   const metalDoorMat = new THREE.MeshStandardMaterial({ map: tex.metalDoor, roughness: 0.52, metalness: 0.6 });
   const metalMat = new THREE.MeshStandardMaterial({ color: 0x5c646d, roughness: 0.42, metalness: 0.8 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc9a44b, roughness: 0.28, metalness: 0.88 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd0d6dd, roughness: 0.2, metalness: 0.92 });
   const whiteEnamelMat = new THREE.MeshStandardMaterial({ color: 0xd8d5c9, roughness: 0.35, metalness: 0.12 });
+  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x6f5d47, roughness: 0.92 });
+  const tulleMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d3, roughness: 0.95, transparent: true, opacity: 0.72 });
+  const plantPotMat = new THREE.MeshStandardMaterial({ color: 0x9c4e32, roughness: 0.88 });
+  const plantLeafMat = new THREE.MeshStandardMaterial({ color: 0x2d5e34, roughness: 0.82 });
+  const rugMat = new THREE.MeshStandardMaterial({ map: tex.rug, roughness: 0.95 });
+  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x6b2f2a, roughness: 0.9 });
+  const cushionMat = new THREE.MeshStandardMaterial({ color: 0xb08a54, roughness: 0.92 });
   const glassGlowMat = new THREE.MeshStandardMaterial({
     color: 0x3b486b,
-    emissive: 0x62739f,
-    emissiveIntensity: 0.55,
+    emissive: 0x6f84b8,
+    emissiveIntensity: 0.65,
     roughness: 0.18,
   });
 
@@ -127,8 +145,9 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   ) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(cx, cy, cz);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    // Only solid major furniture casts shadows — huge mobile FPS win!
+    mesh.castShadow = solid;
+    mesh.receiveShadow = solid;
     scene.add(mesh);
     if (solid) {
       colliders.push({
@@ -141,23 +160,163 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     return mesh;
   };
 
-  const addCeilingLamp = (x: number, z: number, color: number, intensity: number, dist = 10, flicker = false, ceilY = WALL_H) => {
-    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 12), metalMat);
+  const addBaseboard = (x: number, z: number, w: number, d: number) => {
+    addDecor(x, 0.055, z, w, 0.11, d, woodTrimMat, false);
+  };
+
+  const addDoorTrim = (cx: number, cz: number, width: number, axis: 'x' | 'z') => {
+    const h = 2.34;
+    const t = 0.09;
+    const depth = WT + 0.06;
+    if (axis === 'x') {
+      addDecor(cx - width / 2 - t / 2, h / 2, cz, t, h, depth, woodTrimMat, false);
+      addDecor(cx + width / 2 + t / 2, h / 2, cz, t, h, depth, woodTrimMat, false);
+      addDecor(cx, h - t / 2, cz, width + t * 2, t, depth, woodTrimMat, false);
+    } else {
+      addDecor(cx, h / 2, cz - width / 2 - t / 2, depth, h, t, woodTrimMat, false);
+      addDecor(cx, h / 2, cz + width / 2 + t / 2, depth, h, t, woodTrimMat, false);
+      addDecor(cx, h - t / 2, cz, depth, t, width + t * 2, woodTrimMat, false);
+    }
+  };
+
+  const addPottedPlant = (x: number, y: number, z: number, scale = 1) => {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * scale, 0.1 * scale, 0.22 * scale, 8), plantPotMat);
+    pot.position.set(x, y + 0.11 * scale, z);
+    scene.add(pot);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015 * scale, 0.02 * scale, 0.26 * scale, 6), woodDarkMat);
+    stem.position.set(x, y + 0.28 * scale, z);
+    scene.add(stem);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 6, 5), plantLeafMat);
+      leaf.scale.set(1.2, 0.72, 0.9);
+      leaf.position.set(x + Math.cos(a) * 0.1 * scale, y + (0.36 + (i % 2) * 0.09) * scale, z + Math.sin(a) * 0.1 * scale);
+      scene.add(leaf);
+    }
+  };
+
+  const addWindowWithCurtains = (wx: number, wz: number, width: number, rotY = 0) => {
+    const g = new THREE.Group();
+    g.position.set(wx, 0, wz);
+    g.rotation.y = rotY;
+
+    // Frame & mullions
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(width, 1.45, 0.06), glassGlowMat);
+    pane.position.set(0, 1.65, 0);
+    g.add(pane);
+    const frameV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.48, 0.1), whiteEnamelMat);
+    frameV.position.set(0, 1.65, 0.02);
+    const frameH = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.07, 0.1), whiteEnamelMat);
+    frameH.position.set(0, 1.85, 0.02);
+    g.add(frameV, frameH);
+
+    // Wide Soviet windowsill («подоконник»)
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(width + 0.36, 0.08, 0.32), whiteEnamelMat);
+    sill.position.set(0, 0.9, 0.1);
+    g.add(sill);
+
+    // Curtain rod + drapes
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, width + 0.8, 8), woodDarkMat);
+    rod.rotation.z = Math.PI / 2;
+    rod.position.set(0, 2.52, 0.18);
+    g.add(rod);
+    for (const s of [-1, 1] as const) {
+      const drape = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.25, 0.08), curtainMat);
+      drape.position.set(s * (width / 2 + 0.12), 1.4, 0.18);
+      g.add(drape);
+    }
+    const tulle = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 1.55, 0.03), tulleMat);
+    tulle.position.set(0, 1.68, 0.14);
+    g.add(tulle);
+
+    // Ribbed radiator underneath
+    const rad = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, 0.56, 0.14), whiteEnamelMat);
+    rad.position.set(0, 0.42, 0.1);
+    g.add(rad);
+    for (let rx = -width * 0.32; rx <= width * 0.32; rx += 0.16) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.58, 0.16), whiteEnamelMat);
+      fin.position.set(rx, 0.42, 0.1);
+      g.add(fin);
+    }
+
+    scene.add(g);
+  };
+
+  const addChandelier = (
+    x: number,
+    z: number,
+    color: number,
+    intensity: number,
+    dist = 13,
+    flicker = false,
+    arms = 3,
+    addPointLight = true
+  ) => {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 6), brassMat);
+    rod.position.set(x, WALL_H - 0.21, z);
+    scene.add(rod);
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), brassMat);
+    hub.position.set(x, WALL_H - 0.42, z);
+    scene.add(hub);
+
+    const bulbMat = new THREE.MeshBasicMaterial({ color });
+    for (let i = 0; i < arms; i++) {
+      const a = (i / arms) * Math.PI * 2;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.025, 0.025), brassMat);
+      arm.position.set(x + Math.cos(a) * 0.14, WALL_H - 0.42, z + Math.sin(a) * 0.14);
+      arm.rotation.y = -a;
+      scene.add(arm);
+      const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 0.11, 8), bulbMat);
+      shade.position.set(x + Math.cos(a) * 0.27, WALL_H - 0.36, z + Math.sin(a) * 0.27);
+      scene.add(shade);
+    }
+
+    if (!addPointLight) return null;
+    const light = new THREE.PointLight(color, intensity, dist, 1.5);
+    light.position.set(x, WALL_H - 0.56, z);
+    scene.add(light);
+    if (flicker) flickerLights.push({ light, baseIntensity: intensity, speed: 3 + Math.random() * 5 });
+    return light;
+  };
+
+  const addCeilingLamp = (
+    x: number,
+    z: number,
+    color: number,
+    intensity: number,
+    dist = 13,
+    flicker = false,
+    ceilY = WALL_H,
+    addPointLight = true
+  ) => {
+    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 10), metalMat);
     socket.position.set(x, ceilY - 0.04, z);
     scene.add(socket);
 
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 10),
-      new THREE.MeshBasicMaterial({ color })
-    );
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color }));
     bulb.position.set(x, ceilY - 0.14, z);
     scene.add(bulb);
 
-    const light = new THREE.PointLight(color, intensity, dist, 1.8);
+    if (!addPointLight) return null;
+    const light = new THREE.PointLight(color, intensity, dist, 1.6);
     light.position.set(x, ceilY - 0.3, z);
     scene.add(light);
     if (flicker) flickerLights.push({ light, baseIntensity: intensity, speed: 3 + Math.random() * 5 });
     return light;
+  };
+
+  const addFramedArt = (x: number, y: number, z: number, w: number, h: number, rotY: number, matTex: THREE.Texture) => {
+    const frame = new THREE.Group();
+    frame.position.set(x, y, z);
+    frame.rotation.y = rotY;
+    const border = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.04), woodDarkMat);
+    const canvas = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.75 })
+    );
+    canvas.position.z = 0.025;
+    frame.add(border, canvas);
+    scene.add(frame);
   };
 
   const addSwingDoor = (
@@ -186,9 +345,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     mesh.receiveShadow = true;
     pivot.add(mesh);
 
-    // Door brass/steel handle
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0xc5a255, roughness: 0.25, metalness: 0.88 });
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.16), handleMat);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.16), brassMat);
     if (axis === 'x') handle.position.set(width - 0.18, 1.02, 0);
     else handle.position.set(0, 1.02, width - 0.18);
     pivot.add(handle);
@@ -223,83 +380,139 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   // =========================================================
   // 1. MOSCOW 2-ROOM APARTMENT (x: -7..+7, z: -13..0)
   // =========================================================
-  // Floors (separated cleanly with tiny non-Z-fighting offset)
   const aptFloor = new THREE.Mesh(new THREE.PlaneGeometry(14, 13), parquetMat);
   aptFloor.rotation.x = -Math.PI / 2;
   aptFloor.position.set(0, 0, -6.5);
   aptFloor.receiveShadow = true;
   scene.add(aptFloor);
 
-  // Kitchen tiled linoleum floor (x: -7..-1.5, z: -7..0)
   const kitFloor = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 7), kitchenFloorMat);
   kitFloor.rotation.x = -Math.PI / 2;
   kitFloor.position.set(-4.25, 0.012, -3.5);
   kitFloor.receiveShadow = true;
   scene.add(kitFloor);
 
-  // Apartment Ceiling
   const aptCeil = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 13.2), ceilingMat);
   aptCeil.rotation.x = Math.PI / 2;
   aptCeil.position.set(0, WALL_H, -6.5);
   scene.add(aptCeil);
 
-  // Outer apartment walls
-  addBoxWall(-7, -6.5, WT, 13.2, wallPaperMat); // West
-  addBoxWall(7, -6.5, WT, 13.2, wallPaperMat);  // East
-  addBoxWall(0, -13, 14.2, WT, wallPaperMat);   // North
+  // Outer apartment walls + baseboards
+  addBoxWall(-7, -6.5, WT, 13.2, wallPaperMat);
+  addBoxWall(7, -6.5, WT, 13.2, wallPaperMat);
+  addBoxWall(0, -13, 14.2, WT, wallPaperMat);
+  addBaseboard(-6.85, -6.5, 0.06, 12.9);
+  addBaseboard(6.85, -6.5, 0.06, 12.9);
+  addBaseboard(0, -12.85, 13.9, 0.06);
 
-  // South wall dividing Apartment & Stairwell (doorway gap x: 0.2..1.6)
+  // South wall dividing Apartment & Stairwell (door gap x: 0.2..1.6)
   addBoxWall(-3.4, 0, 7.2, WT, wallPaperMat);
   addBoxWall(4.3, 0, 5.4, WT, wallPaperMat);
-  addBoxWall(0.9, 0, 1.4, WT, wallPaperMat, WALL_H - 2.25, 2.25); // lintel over front door
+  addBoxWall(0.9, 0, 1.4, WT, wallPaperMat, WALL_H - 2.25, 2.25);
 
-  // Interior walls
-  // Divider between Bedroom/Kitchen (west) and Living/Hall (east) at x = -1.5
-  addBoxWall(-1.5, -11.75, WT, 2.5, wallPaperMat); // north stub
-  addBoxWall(-1.5, -9.8, WT, 1.4, wallPaperMat, WALL_H - 2.25, 2.25); // lintel bedroom door (-10.5..-9.1)
-  addBoxWall(-1.5, -6.65, WT, 4.9, wallPaperMat);  // middle solid wall (-9.1..-4.2)
-  addBoxWall(-1.5, -3.5, WT, 1.4, wallPaperMat, WALL_H - 2.25, 2.25); // lintel kitchen door (-4.2..-2.8)
-  addBoxWall(-1.5, -1.4, WT, 2.8, wallPaperMat);   // south stub
+  // Divider Bedroom/Kitchen ↔ Living/Hall (x = -1.5)
+  addBoxWall(-1.5, -11.75, WT, 2.5, wallPaperMat);
+  addBoxWall(-1.5, -9.8, WT, 1.4, wallPaperMat, WALL_H - 2.25, 2.25);
+  addBoxWall(-1.5, -6.65, WT, 4.9, wallPaperMat);
+  addBoxWall(-1.5, -3.5, WT, 1.4, wallPaperMat, WALL_H - 2.25, 2.25);
+  addBoxWall(-1.5, -1.4, WT, 2.8, wallPaperMat);
 
-  // Divider between Bedroom & Kitchen (z = -7, x: -7..-1.5)
+  // Divider Bedroom ↔ Kitchen (z = -7, x: -7..-1.5)
   addBoxWall(-4.25, -7, 5.5, WT, wallPaperMat);
+  addBaseboard(-4.25, -7.15, 5.4, 0.06);
 
-  // Divider between Living Room & Hallway (z = -7, x: -1.5..+7, door gap x: 1.5..2.9)
+  // Divider Living ↔ Hallway (z = -7, gap x: 1.5..2.9)
   addBoxWall(0, -7, 3.0, WT, wallPaperMat);
-  addBoxWall(2.2, -7, 1.4, WT, wallPaperMat, WALL_H - 2.25, 2.25); // lintel living door
+  addBoxWall(2.2, -7, 1.4, WT, wallPaperMat, WALL_H - 2.25, 2.25);
   addBoxWall(4.95, -7, 4.1, WT, wallPaperMat);
 
-  // Apartment Swing Doors
+  // Door Frame Trims («наличники») & Swing Doors
+  addDoorTrim(-1.5, -9.8, 1.4, 'z');
+  addDoorTrim(2.2, -7, 1.4, 'x');
+  addDoorTrim(-1.5, -3.5, 1.4, 'z');
+  addDoorTrim(0.9, 0, 1.4, 'x');
+
   addSwingDoor('door_bedroom', 'Дверь спальни', -1.5, -10.5, 1.4, 'z', -Math.PI * 0.56, woodDarkMat);
   addSwingDoor('door_living', 'Дверь гостиной', 1.5, -7, 1.4, 'x', Math.PI * 0.56, woodDarkMat);
   addSwingDoor('door_kitchen', 'Дверь кухни', -1.5, -4.2, 1.4, 'z', Math.PI * 0.56, woodDarkMat);
   addSwingDoor('door_apt_front', 'Входная дверь кв. 47', 0.2, 0, 1.4, 'x', Math.PI * 0.62, metalDoorMat, 'aptFront');
 
-  // Ceiling Lamps inside Apartment (warm dim Soviet bulbs)
-  addCeilingLamp(-4.2, -10, 0xffd28a, 14, 11, false);  // Bedroom
-  addCeilingLamp(2.8, -10, 0xffcb78, 16, 12, true);    // Living room (subtle flicker!)
-  addCeilingLamp(-4.2, -3.5, 0xffe4b3, 13, 10, false); // Kitchen
-  addCeilingLamp(2.0, -3.5, 0xffbd6b, 12, 10, true);   // Hallway
+  // Chandeliers in every room (only 2 real PointLights cover the entire apartment smoothly for mobile 60 FPS!)
+  addChandelier(-4.2, -9.9, 0xffd28a, 24, 15, false, 3, true);  // Bedroom+Kitchen warm light
+  addChandelier(2.9, -9.9, 0xffd084, 28, 16, true, 4, true);    // Living+Hall warm light
+  addChandelier(-4.2, -3.6, 0xffe4b3, 15, 10, false, 3, false); // Visual fixture (lit by shared hemisphere/room fill)
+  addCeilingLamp(2.1, -3.5, 0xffc67d, 14, 10, false, WALL_H, false);
 
-  // Glowing Evening Windows (North wall)
-  for (const wx of [-4.4, 2.8]) {
-    addDecor(wx, 1.65, -12.84, 2.0, 1.4, 0.08, glassGlowMat, false);
-    // Radiator under window
-    addDecor(wx, 0.42, -12.74, 1.5, 0.55, 0.14, whiteEnamelMat, false);
-  }
+  // Evening windows with curtains, sills, radiators & potted plants
+  addWindowWithCurtains(-4.4, -12.82, 2.0, 0);
+  addPottedPlant(-5.15, 0.94, -12.66, 0.72);
+  addWindowWithCurtains(3.3, -12.82, 2.1, 0);
+  addPottedPlant(4.0, 0.94, -12.66, 0.75);
 
-  // --- BEDROOM PROPS (Start Room: x -7..-1.5, z -13..-7) ---
-  // Iron bed with Soviet blanket (Hiding spot #1: Under Bed)
-  addDecor(-5.6, 0.34, -11.4, 2.1, 0.18, 1.25, new THREE.MeshStandardMaterial({ color: 0x5c342e, roughness: 0.9 }), true);
-  addDecor(-6.6, 0.52, -11.4, 0.12, 1.04, 1.28, metalMat, false);
-  addDecor(-4.6, 0.42, -11.4, 0.12, 0.84, 1.28, metalMat, false);
-  addDecor(-6.15, 0.5, -11.4, 0.45, 0.18, 0.72, new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.95 }), false);
+  // =========================================================
+  // --- BEDROOM (Start Room: x -7..-1.5, z -13..-7) ---
+  // =========================================================
+  // Floor rug beside bed
+  const bedRug = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.5), rugMat);
+  bedRug.rotation.x = -Math.PI / 2;
+  bedRug.position.set(-4.0, 0.015, -10.3);
+  bedRug.receiveShadow = true;
+  scene.add(bedRug);
 
-  // Nightstand
-  addDecor(-5.9, 0.32, -9.8, 0.55, 0.64, 0.48, woodLightMat, true);
+  // Iron 4-post bed with striped Soviet blanket & 2 pillows (Hiding spot #1)
+  const blanketMat = new THREE.MeshStandardMaterial({ map: tex.blanket, roughness: 0.92 });
+  addDecor(-5.6, 0.34, -11.4, 2.1, 0.22, 1.28, blanketMat, true);
+  addDecor(-6.6, 0.56, -11.4, 0.1, 1.12, 1.32, metalMat, false);
+  addDecor(-4.6, 0.44, -11.4, 0.1, 0.88, 1.32, metalMat, false);
+  const pillowMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd1, roughness: 0.95 });
+  addDecor(-6.18, 0.51, -11.66, 0.46, 0.16, 0.48, pillowMat, false);
+  addDecor(-6.18, 0.51, -11.14, 0.46, 0.16, 0.48, pillowMat, false);
+  // Slippers near bed
+  addDecor(-4.95, 0.03, -10.55, 0.11, 0.05, 0.24, new THREE.MeshStandardMaterial({ color: 0x4b5563 }), false);
+  addDecor(-4.78, 0.03, -10.58, 0.11, 0.05, 0.24, new THREE.MeshStandardMaterial({ color: 0x4b5563 }), false);
 
-  // Classic Soviet Wardrobe «Шкаф» (Hiding spot #2!)
+  // Nightstand with drawers, brass pulls, warm table lamp & alarm clock (holds aptKey!)
+  addDecor(-5.9, 0.32, -9.8, 0.56, 0.64, 0.5, woodLightMat, true);
+  addDecor(-5.61, 0.45, -9.8, 0.03, 0.16, 0.38, woodDarkMat, false);
+  addDecor(-5.59, 0.45, -9.8, 0.03, 0.04, 0.08, brassMat, false);
+  addDecor(-5.61, 0.22, -9.8, 0.03, 0.16, 0.38, woodDarkMat, false);
+  // Tiny bedside lamp (emissive glow without extra mobile PointLight)
+  const nsLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.18, 8), brassMat);
+  nsLampBase.position.set(-6.02, 0.73, -9.66);
+  const nsLampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 0.14, 10), new THREE.MeshBasicMaterial({ color: 0xffe4a3 }));
+  nsLampShade.position.set(-6.02, 0.87, -9.66);
+  scene.add(nsLampBase, nsLampShade);
+
+  // Framed Soviet autumn painting above bed + Round wall clock!
+  addFramedArt(-6.84, 1.75, -11.4, 1.15, 0.82, Math.PI / 2, tex.painting);
+  const clockMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.24, 0.04, 24),
+    new THREE.MeshStandardMaterial({ map: tex.wallClock, roughness: 0.6 })
+  );
+  clockMesh.rotation.z = Math.PI / 2;
+  clockMesh.position.set(-1.64, 2.05, -11.8);
+  scene.add(clockMesh);
+
+  // Wooden Study Desk + Chair + Stacked Books along south bedroom wall
+  addDecor(-3.55, 0.74, -7.48, 1.45, 0.07, 0.68, woodLightMat, true);
+  addDecor(-4.2, 0.36, -7.48, 0.08, 0.72, 0.64, woodDarkMat, false);
+  addDecor(-2.9, 0.36, -7.48, 0.08, 0.72, 0.64, woodDarkMat, false);
+  addDecor(-3.95, 0.83, -7.42, 0.28, 0.1, 0.22, new THREE.MeshStandardMaterial({ color: 0x7c2626 }), false);
+  addDecor(-3.93, 0.91, -7.42, 0.24, 0.07, 0.2, new THREE.MeshStandardMaterial({ color: 0x28405c }), false);
+  addDecor(-3.15, 0.79, -7.46, 0.3, 0.025, 0.22, new THREE.MeshStandardMaterial({ color: 0xe6e0d2 }), false);
+  // Desk chair
+  addDecor(-3.55, 0.44, -8.12, 0.44, 0.06, 0.42, woodDarkMat, true);
+  addDecor(-3.55, 0.72, -8.3, 0.44, 0.52, 0.06, woodDarkMat, false);
+
+  // Corner potted ficus in bedroom
+  addPottedPlant(-2.05, 0, -12.35, 1.25);
+
+  // Paneled Soviet Wardrobe «Шкаф» with crown molding & brass handles (Hiding spot #2!)
   const wardrobe = addDecor(-6.35, 1.08, -8.1, 0.85, 2.16, 1.5, woodDarkMat, true);
+  addDecor(-6.33, 2.2, -8.1, 0.92, 0.1, 1.62, woodTrimMat, false);
+  addDecor(-5.91, 1.12, -8.1, 0.02, 1.98, 0.03, woodTrimMat, false); // center door seam
+  addDecor(-5.9, 1.12, -8.22, 0.04, 0.16, 0.04, brassMat, false);
+  addDecor(-5.9, 1.12, -7.98, 0.04, 0.16, 0.04, brassMat, false);
   hideSpots.push({
     id: 'hide_wardrobe',
     label: 'шкаф',
@@ -310,7 +523,6 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     interactCenter: new THREE.Vector3(-5.85, 1.2, -8.1),
   });
 
-  // Hide under bed interaction
   const bedTrigger = addDecor(-5.5, 0.25, -10.8, 1.6, 0.4, 0.3, new THREE.MeshBasicMaterial({ visible: false }), false);
   hideSpots.push({
     id: 'hide_bed',
@@ -322,56 +534,187 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     interactCenter: new THREE.Vector3(-5.5, 0.45, -10.8),
   });
 
-  // --- LIVING ROOM PROPS (x -1.5..+7, z -13..-7) ---
-  // Iconic Soviet Wall Carpet («Ковёр на стене»)
-  const rugMat = new THREE.MeshStandardMaterial({ map: tex.rug, roughness: 0.95 });
+  // =========================================================
+  // --- LIVING ROOM (x -1.5..+7, z -13..-7) ---
+  // =========================================================
+  // Large patterned Soviet Floor Rug anchoring the living room!
+  const floorRug = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.7), rugMat);
+  floorRug.rotation.x = -Math.PI / 2;
+  floorRug.position.set(2.9, 0.015, -10.1);
+  floorRug.receiveShadow = true;
+  scene.add(floorRug);
+
+  // Iconic Soviet Wall Carpet («Ковёр на стене») over Sofa
   const wallRug = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.0), rugMat);
-  wallRug.position.set(6.85, 1.6, -10.1);
+  wallRug.position.set(6.85, 1.65, -10.1);
   wallRug.rotation.y = -Math.PI / 2;
   scene.add(wallRug);
 
-  // Sofa against wall rug
-  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x6b2f2a, roughness: 0.9 });
-  addDecor(6.1, 0.32, -10.1, 1.1, 0.64, 2.4, sofaMat, true);
-  addDecor(6.55, 0.72, -10.1, 0.25, 0.56, 2.4, sofaMat, false);
+  // Tufted Burgundy Sofa with armrests, cushions & folded blanket
+  addDecor(6.1, 0.32, -10.1, 1.05, 0.64, 2.4, sofaMat, true);
+  addDecor(6.55, 0.72, -10.1, 0.24, 0.56, 2.4, sofaMat, false);
+  addDecor(6.05, 0.56, -11.24, 1.05, 0.36, 0.16, sofaMat, false);
+  addDecor(6.05, 0.56, -8.96, 1.05, 0.36, 0.16, sofaMat, false);
+  addDecor(6.25, 0.62, -10.75, 0.34, 0.28, 0.34, cushionMat, false);
+  addDecor(6.25, 0.62, -9.45, 0.34, 0.28, 0.34, cushionMat, false);
+  addDecor(5.95, 0.65, -10.05, 0.58, 0.06, 0.72, blanketMat, false);
 
-  // Coffee table
-  addDecor(4.3, 0.28, -10.1, 0.9, 0.56, 1.35, woodLightMat, true);
+  // Matching Armchair («Кресло») angled near north wall
+  addDecor(4.95, 0.32, -11.95, 0.85, 0.58, 0.82, sofaMat, true);
+  addDecor(4.95, 0.7, -12.3, 0.85, 0.56, 0.2, sofaMat, false);
+  addDecor(4.95, 0.54, -11.95, 0.65, 0.1, 0.62, cushionMat, false);
 
-  // Old Soviet Wall Cabinet («Стенка»)
-  addDecor(0.6, 1.05, -12.45, 2.8, 2.1, 0.62, woodDarkMat, true);
+  // Legged Coffee Table tucked cleanly near sofa (leaves WIDE aisle at x = 2.8..3.8 for Andrey!)
+  addDecor(4.65, 0.5, -10.1, 0.76, 0.06, 1.28, woodLightMat, true);
+  for (const [lx, lz] of [[4.34, -10.65], [4.96, -10.65], [4.34, -9.55], [4.96, -9.55]] as const) {
+    addDecor(lx, 0.24, lz, 0.07, 0.48, 0.07, woodDarkMat, false);
+  }
+  // Vase + mug + magazine on coffee table
+  const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.22, 10), new THREE.MeshStandardMaterial({ color: 0x3b82a6, roughness: 0.2, metalness: 0.3 }));
+  vase.position.set(4.65, 0.64, -10.35);
+  scene.add(vase);
+  addDecor(4.52, 0.55, -9.78, 0.22, 0.02, 0.3, new THREE.MeshStandardMaterial({ color: 0xd9c39e }), false);
 
-  // Interactive Old CRT TV on stand (distraction lure!)
-  addDecor(0.8, 0.36, -8.1, 0.95, 0.72, 0.58, woodDarkMat, true);
-  addDecor(0.8, 0.98, -8.1, 0.72, 0.56, 0.48, new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: 0.7 }), false);
+  // Standing Floor Lamp («Торшер») beside sofa (emissive warm shade — zero extra shader light!)
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.06, 10), brassMat);
+  lampBase.position.set(6.2, 0.03, -8.35);
+  const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.56, 6), brassMat);
+  lampPole.position.set(6.2, 0.8, -8.35);
+  const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 0.32, 12), new THREE.MeshBasicMaterial({ color: 0xffd584 }));
+  lampShade.position.set(6.2, 1.56, -8.35);
+  scene.add(lampBase, lampPole, lampShade);
+
+  // Multi-section Soviet Wall Cabinet («Стенка») filled with colorful books & crystal!
+  addDecor(0.55, 0.44, -12.48, 3.0, 0.88, 0.58, woodDarkMat, true);
+  addDecor(0.55, 1.55, -12.56, 3.0, 1.38, 0.42, woodDarkMat, true);
+  addDecor(0.55, 2.28, -12.54, 3.08, 0.08, 0.48, woodTrimMat, false);
+  const booksMat = new THREE.MeshStandardMaterial({ map: tex.booksRow, roughness: 0.88 });
+  addDecor(-0.22, 1.25, -12.33, 1.15, 0.42, 0.06, booksMat, false);
+  addDecor(-0.22, 1.78, -12.33, 1.15, 0.42, 0.06, booksMat, false);
+  addDecor(1.32, 1.78, -12.33, 1.15, 0.42, 0.06, booksMat, false);
+  // Decorative crystal decanter & goblet on middle shelf
+  const crystal = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.26, 8), chromeMat);
+  crystal.position.set(1.18, 1.22, -12.38);
+  scene.add(crystal);
+
+  // Framed painting on west living room wall
+  addFramedArt(-1.35, 1.75, -11.6, 1.0, 0.72, Math.PI / 2, tex.painting);
+  addPottedPlant(6.2, 0, -12.25, 1.25);
+
+  // Old Soviet CRT TV on wooden cabinet (interactive distraction lure!)
+  addDecor(0.55, 0.36, -8.05, 1.05, 0.72, 0.58, woodDarkMat, true);
+  addDecor(0.55, 0.98, -8.05, 0.76, 0.56, 0.5, new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: 0.7 }), false);
+  // Classic V-shaped rabbit-ear TV antennas
+  for (const s of [-1, 1] as const) {
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.52, 6), chromeMat);
+    ant.position.set(0.55 + s * 0.14, 1.46, -8.05);
+    ant.rotation.z = s * -0.45;
+    scene.add(ant);
+  }
   const tvScreenMat = new THREE.MeshStandardMaterial({
     color: 0x161b22,
+    map: tex.tvStatic,
     emissive: 0x7cb8ff,
+    emissiveMap: tex.tvStatic,
     emissiveIntensity: 0,
     roughness: 0.22,
   });
-  const tvMesh = addDecor(0.8, 1.0, -8.35, 0.54, 0.42, 0.04, tvScreenMat, false);
+  const tvMesh = addDecor(0.55, 1.0, -8.32, 0.54, 0.42, 0.04, tvScreenMat, false);
   const tvLight = new THREE.PointLight(0x8dc2ff, 0, 8, 1.8);
-  tvLight.position.set(0.8, 1.05, -8.8);
+  tvLight.position.set(0.55, 1.05, -8.8);
   scene.add(tvLight);
 
-  // --- KITCHEN PROPS (x -7..-1.5, z -7..0) ---
-  // Soviet enamel fridge
+  // =========================================================
+  // --- KITCHEN (x -7..-1.5, z -7..0) ---
+  // =========================================================
+  // Tall Soviet «Минск» Fridge with chrome handles & colorful magnets
   addDecor(-6.25, 0.92, -1.0, 0.85, 1.84, 0.82, whiteEnamelMat, true);
-  // Kitchen counter + gas stove
-  addDecor(-6.35, 0.44, -4.6, 0.78, 0.88, 2.4, whiteEnamelMat, true);
-  addDecor(-6.35, 0.89, -4.2, 0.66, 0.05, 0.66, new THREE.MeshStandardMaterial({ color: 0x1f2226, roughness: 0.4, metalness: 0.6 }), false);
-  // Kitchen Table
-  addDecor(-3.8, 0.4, -2.1, 1.25, 0.8, 0.95, woodLightMat, true);
-  // Stools
-  addDecor(-3.1, 0.24, -1.4, 0.36, 0.48, 0.36, woodDarkMat, false);
-  addDecor(-4.6, 0.24, -2.8, 0.36, 0.48, 0.36, woodDarkMat, false);
+  addDecor(-5.81, 1.38, -0.78, 0.04, 0.24, 0.04, chromeMat, false);
+  addDecor(-5.81, 0.78, -0.78, 0.04, 0.3, 0.04, chromeMat, false);
+  addDecor(-5.81, 1.24, -1.0, 0.02, 0.02, 0.78, metalMat, false); // freezer seam
+  addDecor(-5.81, 1.54, -1.1, 0.02, 0.09, 0.09, new THREE.MeshStandardMaterial({ color: 0xef4444 }), false);
+  addDecor(-5.81, 1.44, -0.96, 0.02, 0.07, 0.11, new THREE.MeshStandardMaterial({ color: 0xfacc15 }), false);
 
-  // --- HALLWAY PROPS (x -1.5..+7, z -7..0) ---
-  // Shoe rack + coat hooks + apartment number plate
-  addDecor(5.8, 0.38, -2.2, 0.62, 0.76, 1.6, woodDarkMat, true);
-  addDecor(6.8, 1.55, -2.2, 0.08, 1.15, 0.75, metalMat, false); // tall mirror frame
-  addDecor(5.5, 1.45, -0.25, 0.65, 0.75, 0.24, metalMat, false); // electrical box
+  // Lower Kitchen Counter + 4-Burner Gas Stove + Boiling Pot + Sink & Faucet
+  addDecor(-6.35, 0.44, -4.4, 0.82, 0.88, 3.0, whiteEnamelMat, true);
+  addDecor(-6.35, 0.9, -4.1, 0.68, 0.04, 0.68, new THREE.MeshStandardMaterial({ color: 0x202428, roughness: 0.4, metalness: 0.65 }), false);
+  for (const [bx, bz] of [[-6.2, -3.95], [-6.5, -3.95], [-6.2, -4.25], [-6.5, -4.25]] as const) {
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 10), metalMat);
+    burner.position.set(bx, 0.93, bz);
+    scene.add(burner);
+  }
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.18, 12), chromeMat);
+  pot.position.set(-6.22, 1.03, -3.95);
+  scene.add(pot);
+  // Sink & curved faucet
+  addDecor(-6.35, 0.89, -5.25, 0.56, 0.04, 0.62, metalMat, false);
+  addDecor(-6.62, 1.05, -5.25, 0.04, 0.3, 0.04, chromeMat, false);
+  addDecor(-6.52, 1.18, -5.25, 0.22, 0.04, 0.04, chromeMat, false);
+
+  // Upper wall cabinets with knobs
+  addDecor(-6.58, 2.02, -4.4, 0.44, 0.82, 2.8, woodLightMat, false);
+  for (const uz of [-5.25, -4.4, -3.55]) {
+    addDecor(-6.35, 1.72, uz, 0.03, 0.08, 0.04, brassMat, false);
+  }
+
+  // Kitchen Table with Red-Checkered Oilcloth («клеёнка»), Teapot, Mugs, Breadbox & Stools
+  const oilclothMat = new THREE.MeshStandardMaterial({ map: tex.oilcloth, roughness: 0.48 });
+  addDecor(-3.8, 0.78, -2.05, 1.32, 0.06, 0.98, oilclothMat, true);
+  addDecor(-3.8, 0.72, -2.05, 1.36, 0.09, 1.02, oilclothMat, false); // cloth overhang
+  for (const [lx, lz] of [[-4.36, -2.44], [-3.24, -2.44], [-4.36, -1.66], [-3.24, -1.66]] as const) {
+    addDecor(lx, 0.37, lz, 0.07, 0.74, 0.07, woodDarkMat, false);
+  }
+  const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: 0x2a69a1, roughness: 0.28, metalness: 0.45 }));
+  teapot.scale.set(1, 0.85, 1);
+  teapot.position.set(-4.16, 0.91, -1.85);
+  scene.add(teapot);
+  for (const [mx, mz] of [[-3.45, -1.78], [-3.35, -2.28]] as const) {
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 8), whiteEnamelMat);
+    mug.position.set(mx, 0.86, mz);
+    scene.add(mug);
+  }
+  addDecor(-4.05, 0.87, -2.35, 0.34, 0.16, 0.22, woodLightMat, false); // Breadbox
+
+  // Stools (4-legged Soviet wooden stools)
+  for (const [sx, sz] of [[-3.15, -1.25], [-4.55, -2.85], [-2.9, -2.3]] as const) {
+    addDecor(sx, 0.46, sz, 0.36, 0.05, 0.36, woodDarkMat, false);
+    addDecor(sx, 0.22, sz, 0.28, 0.44, 0.28, woodLightMat, false);
+  }
+
+  // Kitchen wall clock & shelf
+  addFramedArt(-4.2, 1.85, -6.82, 0.78, 0.56, 0, tex.painting);
+
+  // =========================================================
+  // --- HALLWAY (x -1.5..+7, z -7..0) ---
+  // =========================================================
+  // Doormat inside apartment front door
+  addDecor(0.9, 0.015, -0.58, 1.15, 0.025, 0.7, new THREE.MeshStandardMaterial({ color: 0x3b352d, roughness: 1 }), false);
+
+  // Shoe rack + coat rack with hanging jacket & mirror
+  addDecor(5.85, 0.38, -2.2, 0.62, 0.76, 1.65, woodDarkMat, true);
+  // Hanging shoes on shelf
+  addDecor(5.78, 0.8, -2.55, 0.14, 0.1, 0.26, new THREE.MeshStandardMaterial({ color: 0x18181b }), false);
+  addDecor(5.78, 0.8, -1.85, 0.16, 0.14, 0.28, new THREE.MeshStandardMaterial({ color: 0x451a03 }), false);
+  // Tall mirror with reflective surface
+  addDecor(6.8, 1.55, -2.2, 0.08, 1.25, 0.82, woodTrimMat, false);
+  addDecor(6.74, 1.55, -2.2, 0.02, 1.12, 0.68, chromeMat, false);
+  // Wall coat rack + hanging jacket
+  addDecor(6.8, 1.85, -4.6, 0.08, 0.12, 1.4, woodDarkMat, false);
+  addDecor(6.62, 1.38, -4.4, 0.18, 0.82, 0.44, new THREE.MeshStandardMaterial({ color: 0x24332a, roughness: 0.92 }), false);
+  addDecor(6.62, 1.44, -4.95, 0.16, 0.72, 0.36, new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.92 }), false);
+
+  // Cardboard boxes near hallway wall
+  const cardboardMat = new THREE.MeshStandardMaterial({ color: 0x9c7b53, roughness: 0.95 });
+  addDecor(5.9, 0.26, -5.8, 0.56, 0.52, 0.56, cardboardMat, true);
+  addDecor(5.95, 0.68, -5.75, 0.44, 0.34, 0.42, cardboardMat, false);
+
+  // Apartment intercom handset («трубка домофона») beside front door
+  addDecor(-0.22, 1.42, -0.18, 0.12, 0.26, 0.08, whiteEnamelMat, false);
+
+  // Electrical breaker panel & apartment number plate «47» (visible from stairwell!)
+  addDecor(5.5, 1.45, -0.22, 0.68, 0.78, 0.24, metalMat, false);
+  const aptNumMat = new THREE.MeshStandardMaterial({ map: tex.aptNumber, roughness: 0.4 });
+  addDecor(0.9, 1.82, 0.16, 0.32, 0.2, 0.02, aptNumMat, false);
 
   // =========================================================
   // 2. TYPICAL MOSCOW STAIRWELL / ПОДЪЕЗД (x: -4.5..+4.5, z: 0..+9.5)
@@ -387,33 +730,55 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   stairCeil.position.set(0, 3.25, 4.75);
   scene.add(stairCeil);
 
-  addBoxWall(-4.5, 4.75, WT, 9.6, stairwellWallMat, 3.25); // West
-  addBoxWall(4.5, 4.75, WT, 9.6, stairwellWallMat, 3.25);  // East
+  addBoxWall(-4.5, 4.75, WT, 9.6, stairwellWallMat, 3.25);
+  addBoxWall(4.5, 4.75, WT, 9.6, stairwellWallMat, 3.25);
 
   // South stairwell exterior wall with intercom door (gap x: -0.8..+0.8)
   addBoxWall(-2.65, 9.5, 3.7, WT, stairwellWallMat, 3.25);
   addBoxWall(2.65, 9.5, 3.7, WT, stairwellWallMat, 3.25);
   addBoxWall(0, 9.5, 1.6, WT, stairwellWallMat, 1.0, 2.25);
+  addDoorTrim(0, 9.5, 1.6, 'x');
 
-  // Heavy entrance stairwell door + «VIZIT» Intercom Panel
   addSwingDoor('door_intercom', 'Дверь подъезда (Домофон)', -0.8, 9.5, 1.6, 'x', -Math.PI * 0.62, metalDoorMat, 'intercom');
 
-  const vizitMat = new THREE.MeshStandardMaterial({ map: tex.vizitPanel, emissive: 0x3b1111, emissiveIntensity: 0.45, roughness: 0.35 });
-  const vizitMesh = addDecor(1.22, 1.38, 9.36, 0.24, 0.34, 0.06, vizitMat, false);
-  const vizitGlow = new THREE.PointLight(0xff3b30, 1.2, 3.2, 2);
-  vizitGlow.position.set(1.22, 1.38, 9.15);
-  scene.add(vizitGlow);
-  void vizitMesh;
+  const vizitMat = new THREE.MeshStandardMaterial({ map: tex.vizitPanel, emissive: 0x551616, emissiveIntensity: 0.72, roughness: 0.35 });
+  addDecor(1.22, 1.38, 9.36, 0.24, 0.34, 0.06, vizitMat, false);
 
-  // Classic Moscow stairwell props: Elevator doors, Mailboxes, Trash chute, Railings
-  addDecor(-4.26, 1.12, 3.6, 0.16, 2.24, 1.5, metalMat, false); // Elevator door
-  addDecor(-4.26, 1.35, 6.9, 0.22, 1.1, 1.5, new THREE.MeshStandardMaterial({ color: 0x344e5e, roughness: 0.55, metalness: 0.45 }), false); // Mailboxes
-  addDecor(4.2, 1.25, 2.8, 0.34, 2.5, 0.6, metalMat, true); // Trash chute pipe
-  addDecor(3.75, 0.9, 6.8, 0.72, 1.8, 0.95, new THREE.MeshStandardMaterial({ color: 0x4d6058, roughness: 0.75 }), true); // Green utility cabinet
+  // Elevator doors with call panel & glowing red floor readout
+  addDecor(-4.26, 1.12, 3.6, 0.16, 2.24, 1.5, metalMat, false);
+  addDecor(-4.17, 1.12, 3.6, 0.03, 2.24, 0.04, woodTrimMat, false);
+  addDecor(-4.26, 1.28, 4.65, 0.08, 0.28, 0.12, metalMat, false);
+  addDecor(-4.2, 2.48, 3.6, 0.08, 0.22, 0.42, new THREE.MeshBasicMaterial({ color: 0xff453a }), false);
 
-  // Cool fluorescent stairwell lamps
-  addCeilingLamp(0, 2.6, 0xd8eadf, 13, 10, true, 3.25);
-  addCeilingLamp(0, 7.2, 0xe8efe4, 12, 10, false, 3.25);
+  // Numbered Soviet teal Mailboxes («Почтовые ящики»)
+  const mailboxMat = new THREE.MeshStandardMaterial({ map: tex.mailboxes, roughness: 0.55, metalness: 0.35 });
+  addDecor(-4.26, 1.35, 6.9, 0.22, 1.15, 1.55, mailboxMat, false);
+
+  // Bulletin board with neighborhood flyers near entrance
+  const boardMat = new THREE.MeshStandardMaterial({ map: tex.bulletinBoard, roughness: 0.92 });
+  addDecor(-2.4, 1.52, 9.34, 1.35, 0.98, 0.05, boardMat, false);
+
+  // Trash chute pipe with hinged hatch & green utility cabinet
+  addDecor(4.18, 1.6, 2.8, 0.4, 3.2, 0.58, metalMat, true);
+  addDecor(3.92, 1.05, 2.8, 0.14, 0.42, 0.36, chromeMat, false);
+  addDecor(3.75, 0.9, 6.8, 0.72, 1.8, 0.95, new THREE.MeshStandardMaterial({ color: 0x4d6058, roughness: 0.75 }), true);
+
+  // Stepped decorative concrete stair flight going up along north-west wall (atmospheric realism!)
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x7a776f, roughness: 0.94 });
+  for (let i = 0; i < 6; i++) {
+    addDecor(-2.4, 0.12 + i * 0.2, 0.9 + i * 0.34, 1.5, 0.22 + i * 0.2, 0.34, concreteMat, true);
+    const baluster = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.92, 6), metalMat);
+    baluster.position.set(-1.68, 0.65 + i * 0.2, 0.9 + i * 0.34);
+    scene.add(baluster);
+  }
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 2.3), woodDarkMat);
+  rail.position.set(-1.68, 1.62, 1.78);
+  rail.rotation.x = -0.52;
+  scene.add(rail);
+
+  // Single shared stairwell fluorescent PointLight for crisp performance
+  addCeilingLamp(0, 2.6, 0xd8eadf, 20, 16, true, 3.25, true);
+  addCeilingLamp(0, 7.2, 0xe8efe4, 13, 10, false, 3.25, false);
 
   // =========================================================
   // 3. EVENING MOSCOW COURTYARD / ДВОР (x: -16..+16, z: 9.5..+30)
@@ -427,7 +792,6 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   yardGround.receiveShadow = true;
   scene.add(yardGround);
 
-  // Concrete courtyard sidewalk apron outside stairwell
   const apron = new THREE.Mesh(
     new THREE.BoxGeometry(14, 0.06, 4),
     new THREE.MeshStandardMaterial({ color: 0x62616a, roughness: 0.92 })
@@ -436,110 +800,131 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   apron.receiveShadow = true;
   scene.add(apron);
 
-  // Surrounding 9-story Soviet panel apartment blocks (natural perimeter!)
   const facadeMat = new THREE.MeshStandardMaterial({ map: tex.panelFacade, roughness: 0.88, metalness: 0.04 });
   addDecor(-22, 11, 20, 10, 22, 34, facadeMat, true);
   addDecor(22, 11, 20, 10, 22, 34, facadeMat, true);
   addDecor(0, 11, 40, 44, 22, 10, facadeMat, true);
-  // Own building exterior facade flanking the stairwell exit
   addBoxWall(-11, 9.6, 13, 0.4, facadeMat, 22, 0, false);
   addBoxWall(11, 9.6, 13, 0.4, facadeMat, 22, 0, false);
 
-  // Courtyard fence & glowing Escape Gate to Metro «Текстильщики»
+  // Courtyard iron fence & escape gate
   const fenceMat = new THREE.MeshStandardMaterial({ color: 0x262933, roughness: 0.55, metalness: 0.75 });
   addDecor(-8.6, 1.0, 25.5, 13.6, 2.0, 0.2, fenceMat, true);
   addDecor(8.6, 1.0, 25.5, 13.6, 2.0, 0.2, fenceMat, true);
-  // Gate pillars
   addDecor(-1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
   addDecor(1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
   addSwingDoor('door_yard_gate', 'Калитка к метро «Текстильщики»', -1.6, 25.5, 3.2, 'x', -Math.PI * 0.55, fenceMat, 'yardGate');
 
-  // Glowing purple Moscow Metro «М» beacon beyond the exit gate!
-  const metroPole = addDecor(0, 2.6, 29.5, 0.16, 5.2, 0.16, metalMat, false);
+  // Crisp Glowing Moscow Metro «М» pylon beyond exit gate (single glowing courtyard light!)
+  addDecor(0, 2.6, 29.5, 0.16, 5.2, 0.16, metalMat, false);
   const metroSign = new THREE.Mesh(
-    new THREE.CircleGeometry(0.95, 24),
-    new THREE.MeshBasicMaterial({ color: 0xa855f7 })
+    new THREE.CircleGeometry(1.05, 20),
+    new THREE.MeshBasicMaterial({ map: tex.metroSign })
   );
-  metroSign.position.set(0, 5.1, 29.4);
+  metroSign.position.set(0, 5.2, 29.4);
   metroSign.rotation.y = Math.PI;
   scene.add(metroSign);
-  const metroGlow = new THREE.PointLight(0xc084fc, 18, 18, 1.5);
-  metroGlow.position.set(0, 4.9, 27.6);
+  const metroGlow = new THREE.PointLight(0xc084fc, 34, 30, 1.25);
+  metroGlow.position.set(0, 5.4, 24.5);
   scene.add(metroGlow);
-  void metroPole;
 
-  // Streetlamps casting warm orange autumn light across the wet asphalt
+  // Streetlamps (emissive globes — zero extra mobile PointLights!)
   for (const [lx, lz] of [[-5.2, 16], [5.2, 16], [-6.0, 23.2], [6.0, 23.2]] as const) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.4, 8), metalMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.4, 6), metalMat);
     pole.position.set(lx, 2.7, lz);
     scene.add(pole);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffc66e }));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffc66e }));
     bulb.position.set(lx, 5.35, lz);
     scene.add(bulb);
-    const sl = new THREE.PointLight(0xffb454, 16, 16, 1.5);
-    sl.position.set(lx, 4.9, lz);
-    scene.add(sl);
   }
 
-  // Autumn Birch trees
+  // Playground swing set on left side of yard
+  for (const sx of [-7.5, -5.0] as const) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 6), metalMat);
+    post.position.set(sx, 1.35, 21.2);
+    scene.add(post);
+  }
+  addDecor(-6.25, 2.7, 21.2, 2.6, 0.1, 0.1, metalMat, false);
+  addDecor(-6.25, 0.65, 21.2, 0.65, 0.06, 0.36, new THREE.MeshStandardMaterial({ color: 0xd97706 }), false);
+
+  // Multi-cluster Autumn Birch Trees
   const birchBark = new THREE.MeshStandardMaterial({ color: 0xded9cf, roughness: 0.92 });
   const birchLeaves = new THREE.MeshStandardMaterial({ color: 0xc97b1e, roughness: 0.9 });
+  const birchLeaves2 = new THREE.MeshStandardMaterial({ color: 0xa64e1b, roughness: 0.9 });
   for (const [bx, bz] of [[-8.5, 14.5], [8.5, 14.5], [-10.5, 21], [10.5, 21]] as const) {
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 4.4, 8), birchBark);
     trunk.position.set(bx, 2.2, bz);
     scene.add(trunk);
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(1.85, 10, 8), birchLeaves);
-    crown.scale.set(1, 1.25, 1);
-    crown.position.set(bx, 5.1, bz);
-    scene.add(crown);
+    const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.75, 10, 8), birchLeaves);
+    c1.position.set(bx, 5.0, bz);
+    const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.15, 8, 8), birchLeaves2);
+    c2.position.set(bx + 0.85, 4.6, bz + 0.55);
+    scene.add(c1, c2);
   }
 
-  // Courtyard green/wood benches
+  // Green benches & trash bins («урна»)
   const benchGreen = new THREE.MeshStandardMaterial({ color: 0x1c693c, roughness: 0.78 });
   for (const [bx, bz] of [[-4.2, 13.6], [4.2, 13.6]] as const) {
     addDecor(bx, 0.44, bz, 1.8, 0.1, 0.52, benchGreen, true);
     addDecor(bx, 0.76, bz + 0.22, 1.8, 0.36, 0.08, benchGreen, false);
+    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.56, 10), metalMat);
+    bin.position.set(bx + (bx < 0 ? -1.25 : 1.25), 0.28, bz);
+    scene.add(bin);
   }
 
-  // Parked retro Moscow sedans (natural visual depth in yard)
+  // Parked retro Moscow sedans with wheels & lights
   const carColors = [0x992626, 0x2c4b75];
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x151518, roughness: 0.9 });
   [[-9.5, 18.5], [9.5, 18.5]].forEach(([cx, cz], idx) => {
     const bodyMat = new THREE.MeshStandardMaterial({ color: carColors[idx], roughness: 0.38, metalness: 0.45 });
     addDecor(cx, 0.65, cz, 2.0, 0.72, 4.2, bodyMat, true);
     addDecor(cx, 1.25, cz - 0.15, 1.72, 0.55, 2.1, bodyMat, false);
+    addDecor(cx, 1.25, cz + 0.91, 1.56, 0.42, 0.04, glassGlowMat, false);
+    addDecor(cx, 0.68, cz + 2.11, 0.42, 0.2, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff3c4 }), false);
+    addDecor(cx, 0.68, cz - 2.11, 0.42, 0.2, 0.04, new THREE.MeshBasicMaterial({ color: 0xef4444 }), false);
+    for (const [wx, wz] of [[-1.02, -1.3], [1.02, -1.3], [-1.02, 1.3], [1.02, 1.3]] as const) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(cx + wx, 0.32, cz + wz);
+      scene.add(wheel);
+    }
   });
 
   // =========================================================
-  // 4. ESCAPE PICKUP ITEMS (with clear warm readability!)
+  // 4. ESCAPE PICKUP ITEMS (bright emissive materials — zero extra PointLights!)
   // =========================================================
   const makePickup = (id: ItemId, name: string, shortName: string, pos: THREE.Vector3, mesh: THREE.Group) => {
     mesh.position.copy(pos);
-    // Subtle diegetic glint light so key items are readable in moody rooms
-    const glint = new THREE.PointLight(
-      id === 'aptKey' ? 0xfacc15 : id === 'cutters' ? 0xfb923c : 0x38bdf8,
-      1.8,
-      2.6,
-      2
+    // Subtle glowing ground/halo ring for fast visual clarity without shader light cost
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.24, 16),
+      new THREE.MeshBasicMaterial({
+        color: id === 'aptKey' ? 0xfacc15 : id === 'cutters' ? 0xfb923c : 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+      })
     );
-    glint.position.set(0, 0.16, 0);
-    mesh.add(glint);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = -0.02;
+    mesh.add(halo);
     scene.add(mesh);
     pickups.push({ id, name, shortName, mesh, collected: false, baseY: pos.y });
   };
 
-  // Item 1: Brass Apartment Key (on Bedroom nightstand — super quick first discovery!)
+  // Item 1: Brass Key (on Bedroom nightstand)
   const keyGroup = new THREE.Group();
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf0c243, roughness: 0.25, metalness: 0.92, emissive: 0x5c4200, emissiveIntensity: 0.5 });
-  const keyRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.024, 8, 16), brassMat);
+  const keyMat = new THREE.MeshStandardMaterial({ color: 0xf0c243, roughness: 0.25, metalness: 0.92, emissive: 0x5c4200, emissiveIntensity: 0.5 });
+  const keyRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.024, 8, 16), keyMat);
   keyRing.rotation.x = Math.PI / 2;
-  const keyShaft = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.045), brassMat);
+  const keyShaft = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.045), keyMat);
   keyShaft.position.x = 0.18;
-  const keyTooth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.028, 0.09), brassMat);
+  const keyTooth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.028, 0.09), keyMat);
   keyTooth.position.set(0.25, 0, 0.055);
   keyGroup.add(keyRing, keyShaft, keyTooth);
-  makePickup('aptKey', 'Ключ от квартиры', 'Ключ', new THREE.Vector3(-5.9, 0.72, -9.8), keyGroup);
+  makePickup('aptKey', 'Ключ от квартиры', 'Ключ', new THREE.Vector3(-5.82, 0.72, -9.96), keyGroup);
 
-  // Item 2: Bolt Cutters / Кусачки (on Kitchen Table)
+  // Item 2: Bolt Cutters (on Kitchen Table)
   const cuttersGroup = new THREE.Group();
   const gripMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.55, emissive: 0x451a03, emissiveIntensity: 0.45 });
   for (const s of [-1, 1] as const) {
@@ -551,9 +936,9 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     jaw.rotation.y = s * -0.2;
     cuttersGroup.add(handle, jaw);
   }
-  makePickup('cutters', 'Кусачки (для цепочки)', 'Кусачки', new THREE.Vector3(-3.8, 0.88, -2.1), cuttersGroup);
+  makePickup('cutters', 'Кусачки (для цепочки)', 'Кусачки', new THREE.Vector3(-3.65, 0.9, -2.02), cuttersGroup);
 
-  // Item 3: Intercom RFID Chip / Таблетка (on top of mailboxes/cabinet in stairwell OR coffee table!)
+  // Item 3: Intercom RFID Chip (on green utility cabinet in stairwell)
   const chipGroup = new THREE.Group();
   const chipMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.4, emissive: 0x0369a1, emissiveIntensity: 0.75 });
   const chipDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 18), chipMat);
@@ -561,18 +946,37 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   chipRing.rotation.x = Math.PI / 2;
   chipRing.position.y = 0.022;
   chipGroup.add(chipDisc, chipRing);
-  // Placed right on top of the green utility cabinet in stairwell (tense!)
   makePickup('intercomChip', 'Чип домофона', 'Чип', new THREE.Vector3(3.75, 1.88, 6.8), chipGroup);
 
-  // Andrey Patrol Waypoints spanning Living Room -> Hallway -> Kitchen -> Bedroom -> Stairwell
+  // =========================================================
+  // 5. DOORWAY-CONNECTED NAVIGATION GRAPH (BFS PATHFINDING!)
+  // =========================================================
+  // Every index is verified open floor or exact doorway centerline!
+  const navNodes: NavNode[] = [
+    { id: 'bedroom_center', x: -3.4, z: -9.8, neighbors: [1] },           // 0
+    { id: 'door_bedroom', x: -1.5, z: -9.8, neighbors: [0, 2] },          // 1
+    { id: 'living_center', x: 2.8, z: -9.8, neighbors: [1, 3] },           // 2
+    { id: 'door_living', x: 2.2, z: -7.0, neighbors: [2, 4] },            // 3
+    { id: 'hallway_center', x: 2.2, z: -3.5, neighbors: [3, 5, 7] },      // 4
+    { id: 'door_kitchen', x: -1.5, z: -3.5, neighbors: [4, 6] },          // 5
+    { id: 'kitchen_center', x: -3.6, z: -4.2, neighbors: [5] },           // 6
+    { id: 'hallway_door', x: 0.9, z: -1.6, neighbors: [4, 8] },           // 7
+    { id: 'door_apt_front', x: 0.9, z: 0.0, neighbors: [7, 9] },          // 8
+    { id: 'stairwell_north', x: 0.6, z: 3.4, neighbors: [8, 10] },        // 9
+    { id: 'stairwell_south', x: 0.0, z: 7.4, neighbors: [9, 11] },        // 10
+    { id: 'door_intercom', x: 0.0, z: 9.5, neighbors: [10, 12] },         // 11
+    { id: 'yard_center', x: 0.0, z: 16.5, neighbors: [11] },              // 12
+  ];
+
+  // Open patrol points strictly using safe reachable room positions!
   const patrolPoints = [
-    new THREE.Vector3(3.8, 0, -9.8),   // Living room center
-    new THREE.Vector3(2.2, 0, -5.2),   // Hallway
-    new THREE.Vector3(-3.2, 0, -3.5),  // Kitchen
-    new THREE.Vector3(2.2, 0, -3.0),   // Front door area
-    new THREE.Vector3(-3.2, 0, -9.8),  // Bedroom doorway
-    new THREE.Vector3(0.0, 0, 3.8),    // Stairwell landing
-    new THREE.Vector3(0.0, 0, 7.6),    // Stairwell intercom area
+    new THREE.Vector3(2.8, 0, -9.8),   // Living room center (rug)
+    new THREE.Vector3(2.2, 0, -3.5),   // Hallway center
+    new THREE.Vector3(-3.6, 0, -4.2),  // Kitchen center
+    new THREE.Vector3(-3.4, 0, -9.8),  // Bedroom center
+    new THREE.Vector3(0.9, 0, -1.6),   // Hallway by front door
+    new THREE.Vector3(0.6, 0, 3.4),    // Stairwell north
+    new THREE.Vector3(0.0, 0, 7.4),    // Stairwell intercom
   ];
 
   return {
@@ -583,11 +987,12 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     tvMesh,
     tvScreenMat,
     tvLight,
-    tvInteractCenter: new THREE.Vector3(0.8, 1.0, -8.35),
+    tvInteractCenter: new THREE.Vector3(0.55, 1.0, -8.32),
     flickerLights,
     patrolPoints,
+    navNodes,
     playerSpawn: { x: -3.2, z: -11.4, yaw: -Math.PI * 0.18 },
-    andreySpawn: { x: 4.1, z: -10.2 },
+    andreySpawn: { x: 2.8, z: -9.4 },
     yardGatePos: new THREE.Vector3(0, 0, 25.5),
   };
 }

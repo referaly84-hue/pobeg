@@ -28,7 +28,7 @@ export default defineConfig(() => {
           theme_color: '#1e1b33',
           background_color: '#18162b',
           display: 'standalone',
-          orientation: 'portrait',
+          orientation: 'landscape',
           start_url: '/',
           scope: '/',
           lang: 'ru',
@@ -55,6 +55,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}'],
           runtimeCaching: [
             {

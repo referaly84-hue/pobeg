@@ -27,123 +27,164 @@ export const MobileControls3D: React.FC<MobileControls3DProps> = ({
   onToggleCrouch,
   onToggleFlashlight,
 }) => {
-  const joyOrigin = useRef<{ x: number; y: number } | null>(null);
-  const lookPrev = useRef<{ x: number; y: number; id: number } | null>(null);
+  // Separate touch identifiers so left joystick & right look work smoothly at the exact same time!
+  const joyState = useRef<{ id: number; x: number; y: number } | null>(null);
+  const lookState = useRef<{ id: number; x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const lastTouchBtnTs = useRef(0);
 
   if (!visible) return null;
 
-  const MAX_R = 38;
+  const MAX_R = 40;
 
   const handleJoyStart = (e: React.TouchEvent) => {
     e.stopPropagation();
-    const t = e.touches[0];
+    if (joyState.current) return;
+    const t = e.changedTouches[0];
     if (!t) return;
-    joyOrigin.current = { x: t.clientX, y: t.clientY };
+    joyState.current = { id: t.identifier, x: t.clientX, y: t.clientY };
   };
 
   const handleJoyMove = (e: React.TouchEvent) => {
     e.stopPropagation();
-    if (!joyOrigin.current) return;
-    const t = e.touches[0];
-    if (!t) return;
-    let dx = t.clientX - joyOrigin.current.x;
-    let dy = t.clientY - joyOrigin.current.y;
-    const d = Math.hypot(dx, dy);
-    if (d > MAX_R) {
-      dx = (dx / d) * MAX_R;
-      dy = (dy / d) * MAX_R;
+    const st = joyState.current;
+    if (!st) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === st.id) {
+        let dx = t.clientX - st.x;
+        let dy = t.clientY - st.y;
+        const d = Math.hypot(dx, dy);
+        if (d > MAX_R) {
+          dx = (dx / d) * MAX_R;
+          dy = (dy / d) * MAX_R;
+        }
+        setKnob({ x: dx, y: dy });
+        onMove(dx / MAX_R, -dy / MAX_R);
+        break;
+      }
     }
-    setKnob({ x: dx, y: dy });
-    onMove(dx / MAX_R, -dy / MAX_R);
   };
 
   const handleJoyEnd = (e: React.TouchEvent) => {
     e.stopPropagation();
-    joyOrigin.current = null;
-    setKnob({ x: 0, y: 0 });
-    onMove(0, 0);
+    const st = joyState.current;
+    if (!st) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === st.id) {
+        joyState.current = null;
+        setKnob({ x: 0, y: 0 });
+        onMove(0, 0);
+        break;
+      }
+    }
   };
 
   const handleLookStart = (e: React.TouchEvent) => {
-    const t = e.changedTouches[0];
-    if (!t) return;
-    lookPrev.current = { x: t.clientX, y: t.clientY, id: t.identifier };
+    if (lookState.current) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (joyState.current && t.identifier === joyState.current.id) continue;
+      lookState.current = { id: t.identifier, x: t.clientX, y: t.clientY };
+      break;
+    }
   };
 
   const handleLookMove = (e: React.TouchEvent) => {
-    if (!lookPrev.current) return;
+    const st = lookState.current;
+    if (!st) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
-      if (t.identifier === lookPrev.current.id) {
-        const dx = t.clientX - lookPrev.current.x;
-        const dy = t.clientY - lookPrev.current.y;
-        lookPrev.current = { x: t.clientX, y: t.clientY, id: t.identifier };
-        onLook(dx * 1.45, dy * 1.35);
+      if (t.identifier === st.id) {
+        const dx = t.clientX - st.x;
+        const dy = t.clientY - st.y;
+        st.x = t.clientX;
+        st.y = t.clientY;
+        onLook(dx * 1.55, dy * 1.3);
         break;
       }
     }
   };
 
   const handleLookEnd = (e: React.TouchEvent) => {
-    if (!lookPrev.current) return;
+    const st = lookState.current;
+    if (!st) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === lookPrev.current.id) {
-        lookPrev.current = null;
+      if (e.changedTouches[i].identifier === st.id) {
+        lookState.current = null;
         break;
       }
     }
   };
 
+  // Instant touch response without 300ms delay or double-firing click
+  const bindInstant = (fn: () => void) => ({
+    onTouchStart: (e: React.TouchEvent) => {
+      e.stopPropagation();
+      lastTouchBtnTs.current = performance.now();
+      fn();
+    },
+    onClick: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (performance.now() - lastTouchBtnTs.current < 380) return;
+      fn();
+    },
+  });
+
   return (
     <>
-      {/* Invisible right-side touch-drag look zone */}
+      {/* Full right/center swipe-look area for comfortable two-thumb horizontal play */}
       <div
-        className="fixed inset-y-0 right-0 w-[62%] z-10 game-touch-surface"
+        className="fixed inset-y-0 left-[30%] right-0 z-10 game-touch-surface"
         onTouchStart={handleLookStart}
         onTouchMove={handleLookMove}
         onTouchEnd={handleLookEnd}
         onTouchCancel={handleLookEnd}
       />
 
-      {/* Left-thumb Virtual Joystick */}
+      {/* Left-thumb Virtual Joystick (ergonomic landscape zone + horizontal safe area) */}
       {!hiding && (
         <div
-          className="fixed bottom-5 left-5 z-20 h-28 w-28 rounded-full border border-white/20 bg-black/30 flex items-center justify-center game-touch-surface md:opacity-65"
+          className="fixed bottom-4 z-20 h-28 w-28 rounded-full border-2 border-white/25 bg-black/32 flex items-center justify-center game-touch-surface md:opacity-65"
+          style={{ left: 'max(1.25rem, env(safe-area-inset-left, 0px))' }}
           onTouchStart={handleJoyStart}
           onTouchMove={handleJoyMove}
           onTouchEnd={handleJoyEnd}
           onTouchCancel={handleJoyEnd}
         >
+          <div className="absolute h-1.5 w-1.5 rounded-full bg-white/30 pointer-events-none" />
           <div
-            className="h-12 w-12 rounded-full bg-white/35 border border-white/50 shadow-lg pointer-events-none"
+            className="h-12 w-12 rounded-full bg-white/40 border border-white/60 shadow-lg pointer-events-none"
             style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
           />
         </div>
       )}
 
-      {/* Right-thumb Action Buttons */}
-      <div className="fixed bottom-5 right-5 z-20 flex flex-col items-end gap-2.5">
+      {/* Right-thumb Action Cluster (compact landscape spacing) */}
+      <div
+        className="fixed bottom-4 z-20 flex flex-col items-end gap-2.5"
+        style={{ right: 'max(1.25rem, env(safe-area-inset-right, 0px))' }}
+      >
         {interactPrompt && (
           <button
             type="button"
-            onClick={onInteract}
-            className="min-h-[52px] px-4 flex items-center gap-2 rounded-2xl bg-[#f59e0b] hover:bg-[#fbbf24] active:scale-95 text-[#17120a] font-bold text-sm shadow-xl transition-transform cursor-pointer"
+            {...bindInstant(onInteract)}
+            className="min-h-[50px] px-4 flex items-center gap-2 rounded-2xl bg-[#f59e0b] hover:bg-[#fbbf24] active:scale-95 text-[#17120a] font-bold text-sm shadow-xl transition-transform cursor-pointer game-touch-surface"
           >
             <Hand className="h-4 w-4 shrink-0" />
-            <span className="max-w-[190px] truncate">{interactPrompt.label}</span>
+            <span className="max-w-[180px] truncate">{interactPrompt.label}</span>
           </button>
         )}
 
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={onToggleFlashlight}
+            {...bindInstant(onToggleFlashlight)}
             aria-label="Фонарик"
-            className={`min-h-[48px] min-w-[48px] flex items-center justify-center rounded-2xl border transition-colors cursor-pointer ${
+            className={`h-12 w-12 flex items-center justify-center rounded-full border-2 transition-colors cursor-pointer game-touch-surface ${
               flashlightOn
-                ? 'bg-amber-200/90 border-amber-100 text-[#1a150b]'
-                : 'bg-[#141320]/82 border-white/20 text-[#d4cfe0]'
+                ? 'bg-amber-200/92 border-amber-100 text-[#1a150b]'
+                : 'bg-[#141320]/82 border-white/25 text-[#d4cfe0]'
             }`}
           >
             <Flashlight className="h-5 w-5" />
@@ -152,12 +193,12 @@ export const MobileControls3D: React.FC<MobileControls3DProps> = ({
           {!hiding && (
             <button
               type="button"
-              onClick={onToggleCrouch}
+              {...bindInstant(onToggleCrouch)}
               aria-label={crouching ? 'Встать' : 'Присесть'}
-              className={`min-h-[48px] px-3.5 flex items-center gap-1.5 rounded-2xl border text-xs font-bold transition-colors cursor-pointer ${
+              className={`h-12 px-4 flex items-center gap-1.5 rounded-full border-2 text-xs font-bold transition-colors cursor-pointer game-touch-surface ${
                 crouching
-                  ? 'bg-sky-400/90 border-sky-200 text-[#082032]'
-                  : 'bg-[#141320]/82 border-white/20 text-white'
+                  ? 'bg-sky-400/92 border-sky-200 text-[#082032]'
+                  : 'bg-[#141320]/82 border-white/25 text-white'
               }`}
             >
               <ArrowDownToLine className="h-4 w-4" />

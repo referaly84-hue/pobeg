@@ -46,6 +46,8 @@ export class MoscowEscape3DEngine {
   private flashlightTarget: THREE.Object3D;
   private pmrem: THREE.PMREMGenerator;
   private isSoftwareGl: boolean;
+  private isMobile: boolean;
+  private doorById = new Map<string, DoorEntity>();
 
   private frameId = 0;
   private disposed = false;
@@ -92,15 +94,32 @@ export class MoscowEscape3DEngine {
   private andreyLine: string | null = null;
   private andreyLineTimer = 0;
   private caughtFlash = false;
-  private caughtRecoverTimer = 0;
+  private caughtElapsed = 0;
+  private caughtDuration = 3.7;
+  private caughtFinal = false;
+  private caughtStage: 0 | 1 | 2 | 3 = 0;
+  private caughtBlackout = 0;
+  private caughtImpactFlash = 0;
+  private caughtBaseDist = 1.05;
+  private caughtDirX = 0;
+  private caughtDirZ = 1;
+  private caughtNextShakeSfx = 0;
+  private caughtPlayedSlap = false;
+  private caughtPlayedThud = false;
+  private caughtSnapTimer = 0;
 
   // Andrey AI
-  private ax = 4.1;
-  private az = -10.2;
-  private aYaw = -Math.PI * 0.5;
+  private ax = 2.8;
+  private az = -9.4;
+  private aYaw = 0;
   private aState: AndreyState = 'PATROL';
   private patrolIdx = 0;
   private investigateTarget = new THREE.Vector3();
+  private navPath: THREE.Vector3[] = [];
+  private pathRecalcTimer = 0;
+  private stuckTimer = 0;
+  private stuckLastX = 2.8;
+  private stuckLastZ = -9.4;
   private searchTimer = 0;
   private andreyStepTimer = 0;
   private chaseCooldown = 0;
@@ -124,16 +143,22 @@ export class MoscowEscape3DEngine {
       }
     })();
 
+    this.isMobile =
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      Math.min(window.innerWidth, window.innerHeight) <= 520;
+
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !this.isMobile,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : this.isMobile ? Math.min(window.devicePixelRatio || 1, 1.2) : Math.min(window.devicePixelRatio || 1, 1.6)
+    );
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && !this.isMobile;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -146,24 +171,24 @@ export class MoscowEscape3DEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x161726);
-    this.scene.fog = new THREE.FogExp2(0x161726, 0.042);
+    this.scene.fog = new THREE.FogExp2(0x161726, 0.044);
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.1, 95);
+    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.1, 62);
     this.renderer.setSize(w, h, false);
 
-    // Studio RoomEnvironment reflection map so metal keys/pin/handles gleam realistically
+    // Studio RoomEnvironment reflection map (lighter resolution on mobile)
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-    // Warm/cool atmospheric lighting base
-    const hemi = new THREE.HemisphereLight(0x8899cc, 0x3b2e24, 0.72);
+    // Rich ambient base so all furnished rooms stay crisp with only 4 PointLights!
+    const hemi = new THREE.HemisphereLight(0x9cb0df, 0x4c3a2b, 0.98);
     this.scene.add(hemi);
 
-    const moonDir = new THREE.DirectionalLight(0xa4b8f0, 0.68);
+    const moonDir = new THREE.DirectionalLight(0xa4b8f0, 0.62);
     moonDir.position.set(12, 24, 28);
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !this.isMobile) {
       moonDir.castShadow = true;
       moonDir.shadow.mapSize.set(1024, 1024);
       moonDir.shadow.camera.left = -18;
@@ -187,6 +212,10 @@ export class MoscowEscape3DEngine {
     // Build textures, Moscow apartment/stairwell/courtyard & Andrey!
     this.textures = createMoscowTextures(this.renderer);
     this.world = buildMoscowWorld(this.scene, this.textures);
+    for (const d of this.world.doors) {
+      this.doorById.set(d.id, d);
+    }
+    this.world.tvLight.visible = false;
     this.andrey = createAndreyModel(this.textures);
     this.andrey.root.position.set(this.ax, 0, this.az);
     this.scene.add(this.andrey.root);
@@ -286,8 +315,14 @@ export class MoscowEscape3DEngine {
 
     this.ax = this.world.andreySpawn.x;
     this.az = this.world.andreySpawn.z;
+    this.aYaw = 0;
     this.aState = 'PATROL';
     this.patrolIdx = 1;
+    this.navPath = [];
+    this.pathRecalcTimer = 0;
+    this.stuckTimer = 0;
+    this.stuckLastX = this.ax;
+    this.stuckLastZ = this.az;
     this.searchTimer = 0;
     this.andrey.root.position.set(this.ax, 0, this.az);
   }
@@ -314,8 +349,10 @@ export class MoscowEscape3DEngine {
     this.caughtFlash = false;
     this.andreyLine = null;
     this.statusBanner = null;
-    this.ax = 3.2;
-    this.az = -9.6;
+    this.ax = 2.8;
+    this.az = -9.75;
+    this.aYaw = 0;
+    this.navPath = [];
     this.andrey.root.position.set(this.ax, 0, this.az);
     this.emitSnapshot();
   }
@@ -431,16 +468,18 @@ export class MoscowEscape3DEngine {
       d.colliderActive = Math.abs(d.angle) < 0.45;
     }
 
-    // TV static distraction flicker
+    // TV static distraction flicker (disable PointLight completely when off for mobile GPU savings!)
     if (this.tvOn) {
+      this.world.tvLight.visible = true;
       this.tvTimer -= dt;
       const flick = 0.8 + Math.random() * 0.7;
       this.world.tvScreenMat.emissiveIntensity = flick;
-      this.world.tvLight.intensity = 5.5 * flick;
+      this.world.tvLight.intensity = 6.5 * flick;
       if (this.tvTimer <= 0) {
         this.tvOn = false;
         this.world.tvScreenMat.emissiveIntensity = 0;
         this.world.tvLight.intensity = 0;
+        this.world.tvLight.visible = false;
       }
     }
 
@@ -453,34 +492,148 @@ export class MoscowEscape3DEngine {
       if (this.andreyLineTimer <= 0) this.andreyLine = null;
     }
 
-    // TITLE MENU: Live cinematic showcase of Andrey in the Moscow living room!
+    // TITLE MENU: Live cinematic showcase of photo-accurate Andrey in richly furnished living room!
     if (this.phase === 'TITLE_MENU') {
-      const orbitA = Math.sin(this.elapsedTotal * 0.45) * 0.55;
-      this.camera.position.set(3.1 + orbitA, 1.58, -7.55);
-      this.camera.lookAt(3.1, 1.42, -9.85);
-      this.andrey.root.position.set(3.1, 0, -9.85);
-      this.andrey.root.rotation.y = Math.sin(this.elapsedTotal * 0.4) * 0.18;
+      const orbitA = Math.sin(this.elapsedTotal * 0.42) * 0.34;
+      this.camera.position.set(2.85 + orbitA, 1.56, -7.72);
+      this.camera.lookAt(2.8, 1.52, -9.75);
+      this.andrey.root.position.set(2.8, 0, -9.75);
+      this.andrey.root.rotation.y = Math.sin(this.elapsedTotal * 0.38) * 0.1;
       this.andrey.updateAnimation(dt, 0, this.elapsedTotal, false, false);
-      this.flashlight.intensity = 12;
-      this.flashlight.position.copy(this.camera.position);
-      this.flashlightTarget.position.set(3.1, 1.45, -9.85);
+      this.flashlight.intensity = 15;
+      this.flashlight.position.set(2.85 + orbitA * 0.5, 1.62, -7.65);
+      this.flashlightTarget.position.set(2.8, 1.58, -9.75);
       return;
     }
 
-    // Caught scare sequence
+    // Dramatic 3-stage 3D Caught Cutscene (Granny-style grab → shake → shove/fall!)
     if (this.phase === 'DAY_CAUGHT') {
-      this.caughtRecoverTimer -= dt;
-      const dx = this.ax - this.px;
-      const dz = this.az - this.pz;
-      this.camera.position.set(this.px, 1.5, this.pz);
-      this.camera.lookAt(this.ax, 1.62, this.az);
-      this.andrey.root.rotation.y = Math.atan2(-dx, -dz);
-      this.andrey.updateAnimation(dt, 0, this.elapsedTotal, true, false);
-      if (this.caughtRecoverTimer <= 0) {
+      this.caughtElapsed += dt;
+      const t = this.caughtElapsed;
+
+      // Update Andrey's exact articulated grab/shake/slap/loom choreography
+      this.andrey.root.position.set(this.ax, 0, this.az);
+      this.andrey.root.rotation.y = Math.atan2(this.caughtDirX, this.caughtDirZ);
+      this.andrey.updateCaughtPose(t, this.caughtFinal ? MAX_DAYS : this.day - 1);
+
+      // Compute dramatic camera position along Andrey → player axis
+      const rightX = -this.caughtDirZ;
+      const rightZ = this.caughtDirX;
+      let camDist = this.caughtBaseDist;
+      let camY = 1.54;
+      let shakeX = 0;
+      let shakeY = 0;
+      let roll = 0;
+      let lookY = 1.56;
+      let stage: 0 | 1 | 2 | 3 = 1;
+
+      if (t < 0.48) {
+        // Stage 1: Surprise lunge & collar grab
+        stage = 1;
+        const p = Math.min(1, t / 0.36);
+        const ease = 1 - Math.pow(1 - p, 3);
+        camDist = THREE.MathUtils.lerp(1.38, 0.92, ease);
+        camY = THREE.MathUtils.lerp(1.56, 1.58, ease);
+        lookY = 1.6;
+        shakeX = Math.sin(t * 50) * 0.015 * (1 - p);
+        this.caughtImpactFlash = Math.max(0, 0.45 - t * 1.4);
+        this.caughtBlackout = 0;
+      } else if (t < 1.55) {
+        // Stage 2: Violent collar shake & stern lecture
+        stage = 2;
+        const st = t - 0.48;
+        const intensity = this.caughtFinal ? 1.28 : 1.0 + (this.day - 2) * 0.14;
+        const sway = Math.sin(st * (22 * intensity));
+        camDist = 0.88 + Math.sin(st * 14) * 0.05;
+        camY = 1.58 + Math.abs(sway) * 0.05;
+        shakeX = sway * 0.095 * intensity;
+        shakeY = Math.cos(st * 30) * 0.04;
+        roll = sway * 0.13 * intensity;
+        lookY = 1.6;
+        this.caughtImpactFlash = 0;
+        if (t >= this.caughtNextShakeSfx) {
+          this.caughtNextShakeSfx = t + 0.28;
+          horrorAudio.playGrabShake();
+        }
+      } else if (t < 2.02) {
+        // Stage 3a: Tense windup pull-back
+        stage = 3;
+        const p = Math.min(1, (t - 1.55) / 0.42);
+        camDist = THREE.MathUtils.lerp(0.88, 1.06, p);
+        camY = 1.56;
+        roll = THREE.MathUtils.lerp(0, -0.08, p);
+        lookY = 1.58;
+        this.caughtImpactFlash = 0;
+      } else if (t < 2.38) {
+        // Stage 3b: Impact shove & wild camera whip!
+        stage = 3;
+        if (!this.caughtPlayedSlap) {
+          this.caughtPlayedSlap = true;
+          horrorAudio.playSlapImpact();
+          this.caughtImpactFlash = 1.0;
+        }
+        const p = Math.min(1, (t - 2.02) / 0.36);
+        camDist = THREE.MathUtils.lerp(1.06, 1.48, p);
+        camY = THREE.MathUtils.lerp(1.56, 0.72, p * p);
+        shakeX = Math.sin(p * 28) * 0.12 * (1 - p * 0.5);
+        roll = THREE.MathUtils.lerp(-0.08, 1.18, Math.pow(p, 0.75));
+        lookY = THREE.MathUtils.lerp(1.58, 1.32, p);
+        this.caughtImpactFlash = Math.max(0, 1.0 - p * 2.2);
+      } else {
+        // Stage 3c: Fallen on floor looking UP at Andrey towering above + blinking blackout!
+        stage = 3;
+        if (!this.caughtPlayedThud) {
+          this.caughtPlayedThud = true;
+          horrorAudio.playFloorThud();
+        }
+        const ft = t - 2.38;
+        const settle = Math.min(1, ft / 0.25);
+        camDist = 1.48 + settle * 0.12;
+        camY = THREE.MathUtils.lerp(0.72, 0.34, settle);
+        roll = THREE.MathUtils.lerp(1.18, 1.05, settle) + Math.sin(ft * 6) * 0.02 * (1 - settle);
+        lookY = 1.52;
+        this.caughtImpactFlash = 0;
+
+        // Eyelids blink briefly then fade smoothly to black
+        if (ft < 0.35) this.caughtBlackout = Math.min(0.6, ft * 1.7);
+        else if (ft < 0.62) this.caughtBlackout = THREE.MathUtils.lerp(0.6, 0.15, (ft - 0.35) / 0.27);
+        else this.caughtBlackout = Math.min(1, 0.15 + ((ft - 0.62) / 0.62) * 0.95);
+      }
+
+      const cx = this.ax + this.caughtDirX * camDist + rightX * shakeX;
+      const cz = this.az + this.caughtDirZ * camDist + rightZ * shakeX;
+      this.camera.position.set(cx, camY + shakeY, cz);
+      this.camera.lookAt(this.ax, lookY, this.az);
+      this.camera.rotateZ(roll);
+
+      // Dramatic close-up horror light from slightly below illuminating Andrey's real photo face!
+      this.flashlight.intensity = stage === 2 ? 22 + Math.sin(t * 24) * 5 : 19;
+      this.flashlight.position.set(
+        this.ax + this.caughtDirX * 0.95 + rightX * 0.28,
+        stage === 3 && t > 2.3 ? 0.55 : 1.15,
+        this.az + this.caughtDirZ * 0.95 + rightZ * 0.28
+      );
+      this.flashlightTarget.position.set(this.ax, 1.62, this.az);
+
+      this.caughtStage = stage;
+      this.caughtSnapTimer -= dt;
+      if (this.caughtSnapTimer <= 0) {
+        this.caughtSnapTimer = 0.04;
+        this.emitSnapshot();
+      }
+
+      if (t >= this.caughtDuration) {
         this.caughtFlash = false;
-        this.phase = 'PLAYING';
-        this.resetPositionsForDay();
-        this.showBanner(`День ${this.day} из ${MAX_DAYS} — будь тише!`);
+        this.caughtStage = 0;
+        this.caughtBlackout = 0;
+        this.caughtImpactFlash = 0;
+        if (this.caughtFinal) {
+          this.phase = 'GAME_OVER';
+        } else {
+          this.phase = 'PLAYING';
+          this.resetPositionsForDay();
+          this.showBanner(`День ${this.day} из ${MAX_DAYS} — будь тише!`);
+        }
         this.emitSnapshot();
       }
       return;
@@ -583,9 +736,11 @@ export class MoscowEscape3DEngine {
   }
 
   private collidesAt(x: number, z: number, radius: number): boolean {
-    for (const c of this.world.colliders) {
+    const col = this.world.colliders;
+    for (let i = 0; i < col.length; i++) {
+      const c = col[i];
       if (c.id) {
-        const door = this.world.doors.find((d) => d.id === c.id);
+        const door = this.doorById.get(c.id);
         if (door && !door.colliderActive) continue;
       }
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
@@ -789,9 +944,107 @@ export class MoscowEscape3DEngine {
     return true;
   }
 
+  private isNodeBlockedByLock(nodeId: string): boolean {
+    if (nodeId === 'door_apt_front' && !this.locks.aptChainCut) return true;
+    if (nodeId === 'door_intercom' && !this.locks.intercomUnlocked) return true;
+    return false;
+  }
+
+  private findClosestNavNode(x: number, z: number): number {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < this.world.navNodes.length; i++) {
+      const n = this.world.navNodes[i];
+      if (this.isNodeBlockedByLock(n.id)) continue;
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  private computeNavPath(goalX: number, goalZ: number): THREE.Vector3[] {
+    const nodes = this.world.navNodes;
+    const startIdx = this.findClosestNavNode(this.ax, this.az);
+    const goalIdx = this.findClosestNavNode(goalX, goalZ);
+    if (startIdx === goalIdx) {
+      return [new THREE.Vector3(goalX, 0, goalZ)];
+    }
+
+    // Standard BFS shortest path through unlocked doorway nodes
+    const queue: number[] = [startIdx];
+    const parent = new Map<number, number>();
+    parent.set(startIdx, -1);
+
+    let found = false;
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur === goalIdx) {
+        found = true;
+        break;
+      }
+      for (const next of nodes[cur].neighbors) {
+        if (parent.has(next)) continue;
+        if (this.isNodeBlockedByLock(nodes[next].id)) continue;
+        parent.set(next, cur);
+        queue.push(next);
+      }
+    }
+
+    if (!found) {
+      return [];
+    }
+
+    const indices: number[] = [];
+    let c = goalIdx;
+    while (c !== -1) {
+      indices.push(c);
+      c = parent.get(c)!;
+    }
+    indices.reverse();
+
+    const path: THREE.Vector3[] = [];
+    for (let i = 1; i < indices.length; i++) {
+      const n = nodes[indices[i]];
+      path.push(new THREE.Vector3(n.x, 0, n.z));
+    }
+    path.push(new THREE.Vector3(goalX, 0, goalZ));
+    return path;
+  }
+
+  private hasClearWalkLine(x1: number, z1: number, x2: number, z2: number): boolean {
+    const dist = Math.hypot(x2 - x1, z2 - z1);
+    const steps = Math.max(4, Math.ceil(dist / 0.35));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x1 + (x2 - x1) * t;
+      const sz = z1 + (z2 - z1) * t;
+      if (this.collidesAt(sx, sz, 0.25)) return false;
+    }
+    return true;
+  }
+
+  private advancePatrolIndex(): void {
+    const total = this.world.patrolPoints.length;
+    for (let tries = 0; tries < total; tries++) {
+      this.patrolIdx = (this.patrolIdx + 1) % total;
+      const candidate = this.world.patrolPoints[this.patrolIdx];
+      const path = this.computeNavPath(candidate.x, candidate.z);
+      if (path.length > 0) {
+        this.navPath = path;
+        return;
+      }
+    }
+    this.patrolIdx = 0;
+    this.navPath = [new THREE.Vector3(this.world.andreySpawn.x, 0, this.world.andreySpawn.z)];
+  }
+
   private updateAndreyAI(dt: number): void {
     this.lineCooldown = Math.max(0, this.lineCooldown - dt);
     this.chaseCooldown = Math.max(0, this.chaseCooldown - dt);
+    this.pathRecalcTimer = Math.max(0, this.pathRecalcTimer - dt);
 
     const distToPlayer = Math.hypot(this.px - this.ax, this.pz - this.az);
 
@@ -806,63 +1059,135 @@ export class MoscowEscape3DEngine {
     } else if (this.aState === 'CHASE' && this.chaseCooldown <= 0) {
       this.aState = 'SEARCH';
       this.searchTimer = 4.0;
+      this.navPath = [];
     }
 
-    let targetX = this.ax;
-    let targetZ = this.az;
+    let finalGoalX = this.ax;
+    let finalGoalZ = this.az;
     let moveSpeed = 0;
 
     if (this.aState === 'PATROL') {
       const wp = this.world.patrolPoints[this.patrolIdx];
-      targetX = wp.x;
-      targetZ = wp.z;
-      moveSpeed = 1.65 + (this.day - 1) * 0.25;
-      if (Math.hypot(wp.x - this.ax, wp.z - this.az) < 0.75) {
-        this.patrolIdx = (this.patrolIdx + 1) % this.world.patrolPoints.length;
+      finalGoalX = wp.x;
+      finalGoalZ = wp.z;
+      moveSpeed = 1.7 + (this.day - 1) * 0.24;
+      if (Math.hypot(wp.x - this.ax, wp.z - this.az) < 0.72) {
+        this.advancePatrolIndex();
+        const nextWp = this.world.patrolPoints[this.patrolIdx];
+        finalGoalX = nextWp.x;
+        finalGoalZ = nextWp.z;
+      } else if (this.navPath.length === 0 && this.pathRecalcTimer <= 0) {
+        this.navPath = this.computeNavPath(finalGoalX, finalGoalZ);
+        if (this.navPath.length === 0) this.advancePatrolIndex();
+        this.pathRecalcTimer = 0.8;
       }
       if (this.lineCooldown <= 0) {
         this.lineCooldown = 12 + Math.random() * 6;
         this.showAndreyLine(pick(ANDREY_LINES_PATROL));
       }
     } else if (this.aState === 'INVESTIGATE') {
-      targetX = this.investigateTarget.x;
-      targetZ = this.investigateTarget.z;
-      moveSpeed = 2.05;
-      if (Math.hypot(targetX - this.ax, targetZ - this.az) < 1.1) {
+      finalGoalX = this.investigateTarget.x;
+      finalGoalZ = this.investigateTarget.z;
+      moveSpeed = 2.08;
+      if (Math.hypot(finalGoalX - this.ax, finalGoalZ - this.az) < 1.05) {
         this.aState = 'SEARCH';
         this.searchTimer = 3.6;
+        this.navPath = [];
+      } else if (this.navPath.length === 0 && this.pathRecalcTimer <= 0) {
+        this.navPath = this.computeNavPath(finalGoalX, finalGoalZ);
+        if (this.navPath.length === 0) {
+          this.aState = 'PATROL';
+          this.advancePatrolIndex();
+        }
+        this.pathRecalcTimer = 0.6;
       }
     } else if (this.aState === 'CHASE') {
-      targetX = this.investigateTarget.x;
-      targetZ = this.investigateTarget.z;
+      finalGoalX = this.investigateTarget.x;
+      finalGoalZ = this.investigateTarget.z;
       moveSpeed = 2.65 + (this.day - 1) * 0.25;
+      if (this.hasClearWalkLine(this.ax, this.az, finalGoalX, finalGoalZ)) {
+        this.navPath = [this.investigateTarget.clone()];
+      } else if (this.pathRecalcTimer <= 0) {
+        this.navPath = this.computeNavPath(finalGoalX, finalGoalZ);
+        this.pathRecalcTimer = 0.45;
+      }
     } else if (this.aState === 'SEARCH') {
       this.searchTimer -= dt;
       if (this.searchTimer <= 0) {
         this.aState = 'PATROL';
+        this.advancePatrolIndex();
       }
     }
 
-    // Move Andrey toward target (with smooth obstacle slide + auto-open nearby doors!)
+    // Move Andrey toward next waypoint in BFS path (zero blind wall-hugging!)
     if (moveSpeed > 0) {
-      const dx = targetX - this.ax;
-      const dz = targetZ - this.az;
+      let stepX = finalGoalX;
+      let stepZ = finalGoalZ;
+
+      while (this.navPath.length > 0 && Math.hypot(this.navPath[0].x - this.ax, this.navPath[0].z - this.az) < 0.48) {
+        this.navPath.shift();
+      }
+      if (this.navPath.length > 0) {
+        stepX = this.navPath[0].x;
+        stepZ = this.navPath[0].z;
+      }
+
+      const dx = stepX - this.ax;
+      const dz = stepZ - this.az;
       const d = Math.hypot(dx, dz);
-      if (d > 0.15) {
+      const aRadius = 0.27;
+      if (d > 0.08) {
         const vx = (dx / d) * moveSpeed;
         const vz = (dz / d) * moveSpeed;
-        if (!this.collidesAt(this.ax + vx * dt, this.az, 0.34)) this.ax += vx * dt;
-        if (!this.collidesAt(this.ax, this.az + vz * dt, 0.34)) this.az += vz * dt;
+        const movedX = !this.collidesAt(this.ax + vx * dt, this.az, aRadius);
+        if (movedX) this.ax += vx * dt;
+        const movedZ = !this.collidesAt(this.ax, this.az + vz * dt, aRadius);
+        if (movedZ) this.az += vz * dt;
+
+        // If brushing a furniture edge, gently slide perpendicularly toward open floor
+        if (!movedX && !movedZ) {
+          const perpX = -vz * dt * 0.7;
+          const perpZ = vx * dt * 0.7;
+          if (!this.collidesAt(this.ax + perpX, this.az + perpZ, aRadius)) {
+            this.ax += perpX;
+            this.az += perpZ;
+          } else if (!this.collidesAt(this.ax - perpX, this.az - perpZ, aRadius)) {
+            this.ax -= perpX;
+            this.az -= perpZ;
+          }
+        }
+
         const wantYaw = Math.atan2(dx, dz);
         let diff = wantYaw - this.aYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        this.aYaw += diff * Math.min(1, dt * 6);
+        this.aYaw += diff * Math.min(1, dt * 7);
       }
 
-      // Andrey opens unlocked interior doors as he approaches
+      // Automatic stuck detector: Andrey NEVER freezes in place!
+      this.stuckTimer += dt;
+      if (this.stuckTimer >= 0.55) {
+        const moved = Math.hypot(this.ax - this.stuckLastX, this.az - this.stuckLastZ);
+        this.stuckLastX = this.ax;
+        this.stuckLastZ = this.az;
+        this.stuckTimer = 0;
+        if (moved < 0.09) {
+          const nearest = this.world.navNodes[this.findClosestNavNode(this.ax, this.az)];
+          this.ax = THREE.MathUtils.lerp(this.ax, nearest.x, 0.35);
+          this.az = THREE.MathUtils.lerp(this.az, nearest.z, 0.35);
+          this.navPath = [];
+          this.pathRecalcTimer = 0;
+          if (this.aState === 'PATROL') this.advancePatrolIndex();
+          else if (this.aState === 'INVESTIGATE') {
+            this.aState = 'SEARCH';
+            this.searchTimer = 2.0;
+          }
+        }
+      }
+
+      // Andrey opens unlocked interior doors proactively as he approaches
       for (const door of this.world.doors) {
-        if (!door.open && !door.lockType && door.worldCenter.distanceTo(this.andrey.root.position) < 1.65) {
+        if (!door.open && !door.lockType && door.worldCenter.distanceTo(this.andrey.root.position) < 1.85) {
           door.open = true;
           door.targetAngle = door.openAngle;
           horrorAudio.playDoorCreak(true);
@@ -891,14 +1216,49 @@ export class MoscowEscape3DEngine {
   private handleCaught(): void {
     horrorAudio.playCaughtScare();
     this.caughtFlash = true;
-    this.showAndreyLine(pick(ANDREY_LINES_CAUGHT));
-    if (this.day >= MAX_DAYS) {
-      this.phase = 'GAME_OVER';
-    } else {
-      this.day += 1;
-      this.phase = 'DAY_CAUGHT';
-      this.caughtRecoverTimer = 2.0;
+    this.caughtElapsed = 0;
+    this.caughtStage = 1;
+    this.caughtBlackout = 0;
+    this.caughtImpactFlash = 0.5;
+    this.caughtNextShakeSfx = 0.52;
+    this.caughtPlayedSlap = false;
+    this.caughtPlayedThud = false;
+    this.caughtSnapTimer = 0;
+
+    // Pick a wall-free direction from Andrey toward the player for clean cutscene framing
+    let dx = this.px - this.ax;
+    let dz = this.pz - this.az;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    // If player is pinned tightly against a wall behind them, pivot toward nearest open room direction
+    if (this.collidesAt(this.ax + dx * 1.35, this.az + dz * 1.35, 0.25)) {
+      const candidates = [
+        [0, 1], [0, -1], [1, 0], [-1, 0],
+        [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7],
+      ];
+      for (const [cx, cz] of candidates) {
+        if (!this.collidesAt(this.ax + cx * 1.4, this.az + cz * 1.4, 0.25)) {
+          dx = cx;
+          dz = cz;
+          break;
+        }
+      }
     }
+    this.caughtDirX = dx;
+    this.caughtDirZ = dz;
+    this.caughtBaseDist = 1.05;
+
+    this.caughtFinal = this.day >= MAX_DAYS;
+    if (!this.caughtFinal) {
+      this.day += 1;
+    }
+    this.showAndreyLine(
+      this.caughtFinal
+        ? 'Всё. Третий раз. Никуда ты больше не пойдёшь!'
+        : pick(ANDREY_LINES_CAUGHT)
+    );
+    this.phase = 'DAY_CAUGHT';
     this.emitSnapshot();
   }
 
@@ -947,6 +1307,10 @@ export class MoscowEscape3DEngine {
       statusBanner: this.statusBanner,
       andreyLine: this.andreyLine,
       caughtFlash: this.caughtFlash,
+      caughtStage: this.caughtStage,
+      caughtBlackout: this.caughtBlackout,
+      caughtImpactFlash: this.caughtImpactFlash,
+      caughtFinal: this.caughtFinal,
       soundEnabled: this.soundEnabled,
     });
   }
