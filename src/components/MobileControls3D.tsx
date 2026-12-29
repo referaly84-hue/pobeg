@@ -1,5 +1,5 @@
 import { ArrowDownToLine, Flashlight, Hand } from 'lucide-react';
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { InteractPrompt } from '../game3d/types';
 
 interface MobileControls3DProps {
@@ -30,12 +30,38 @@ export const MobileControls3D: React.FC<MobileControls3DProps> = ({
   // Separate touch identifiers so left joystick & right look work smoothly at the exact same time!
   const joyState = useRef<{ id: number; x: number; y: number } | null>(null);
   const lookState = useRef<{ id: number; x: number; y: number } | null>(null);
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const lastTouchBtnTs = useRef(0);
 
-  if (!visible) return null;
-
   const MAX_R = 40;
+  const DEADZONE = 0.12;
+
+  const resetJoy = useCallback(() => {
+    joyState.current = null;
+    setKnob({ x: 0, y: 0 });
+    onMoveRef.current(0, 0);
+  }, []);
+
+  const resetAll = useCallback(() => {
+    joyState.current = null;
+    lookState.current = null;
+    setKnob({ x: 0, y: 0 });
+    onMoveRef.current(0, 0);
+  }, []);
+
+  useEffect(() => {
+    resetAll();
+    const onBlur = () => resetAll();
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      resetAll();
+    };
+  }, [visible, hiding, resetAll]);
+
+  if (!visible) return null;
 
   const handleJoyStart = (e: React.TouchEvent) => {
     e.stopPropagation();
@@ -60,7 +86,14 @@ export const MobileControls3D: React.FC<MobileControls3DProps> = ({
           dy = (dy / d) * MAX_R;
         }
         setKnob({ x: dx, y: dy });
-        onMove(dx / MAX_R, -dy / MAX_R);
+        const nx = dx / MAX_R;
+        const ny = -dy / MAX_R;
+        const mag = Math.hypot(nx, ny);
+        if (mag < DEADZONE) {
+          onMove(0, 0);
+        } else {
+          onMove(nx, ny);
+        }
         break;
       }
     }
@@ -69,12 +102,17 @@ export const MobileControls3D: React.FC<MobileControls3DProps> = ({
   const handleJoyEnd = (e: React.TouchEvent) => {
     e.stopPropagation();
     const st = joyState.current;
-    if (!st) return;
+    if (!st) {
+      resetJoy();
+      return;
+    }
+    if (e.touches.length === 0) {
+      resetJoy();
+      return;
+    }
     for (let i = 0; i < e.changedTouches.length; i++) {
       if (e.changedTouches[i].identifier === st.id) {
-        joyState.current = null;
-        setKnob({ x: 0, y: 0 });
-        onMove(0, 0);
+        resetJoy();
         break;
       }
     }

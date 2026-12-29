@@ -255,6 +255,8 @@ export class MoscowEscape3DEngine {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.clearInputs);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.lastTs = performance.now();
     this.emitSnapshot();
@@ -286,7 +288,22 @@ export class MoscowEscape3DEngine {
     this.keys.delete(e.key.toLowerCase());
   };
 
+  private handleVisibilityChange = (): void => {
+    if (document.hidden) this.clearInputs();
+  };
+
+  private clearInputs = (): void => {
+    this.keys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+  };
+
   setMoveInput(x: number, y: number): void {
+    if (this.phase !== 'PLAYING') {
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+      return;
+    }
     this.touchMoveX = Math.max(-1, Math.min(1, x));
     this.touchMoveY = Math.max(-1, Math.min(1, y));
   }
@@ -341,6 +358,7 @@ export class MoscowEscape3DEngine {
   }
 
   private resetPositionsForDay(): void {
+    this.clearInputs();
     this.px = this.world.playerSpawn.x;
     this.pz = this.world.playerSpawn.z;
     this.py = STAND_HEIGHT;
@@ -415,6 +433,7 @@ export class MoscowEscape3DEngine {
   }
 
   private triggerEnding(id: EndingId): void {
+    this.clearInputs();
     this.unlockEnding(id);
     this.endingId = id;
     this.lorePopup = null;
@@ -477,6 +496,7 @@ export class MoscowEscape3DEngine {
       this.pz = ez;
       this.py = STAND_HEIGHT;
       this.hidingSpot = null;
+      this.clearInputs();
       horrorAudio.playDoorCreak(false);
       this.emitSnapshot();
       return;
@@ -944,7 +964,7 @@ export class MoscowEscape3DEngine {
       if (this.keys.has('a') || this.keys.has('ф') || this.keys.has('arrowleft')) strafe -= 1;
 
       const mag = Math.hypot(fwd, strafe);
-      const moving = mag > 0.08;
+      const moving = mag > 0.12;
       if (moving) {
         const nf = fwd / Math.max(1, mag);
         const ns = strafe / Math.max(1, mag);
@@ -1596,6 +1616,7 @@ export class MoscowEscape3DEngine {
   }
 
   private handleCaught(): void {
+    this.clearInputs();
     horrorAudio.playCaughtScare();
     this.caughtNumber = (Math.min(3, Math.max(1, this.day)) as 1 | 2 | 3);
     this.caughtDuration = this.caughtNumber === 1 ? 3.4 : this.caughtNumber === 2 ? 4.4 : 5.6;
@@ -1717,6 +1738,8 @@ export class MoscowEscape3DEngine {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.clearInputs);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.textures.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();
