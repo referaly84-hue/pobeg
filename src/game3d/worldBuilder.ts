@@ -544,7 +544,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     mesh: bedTrigger,
     hidePos: new THREE.Vector3(-5.5, 0.42, -11.35),
     hideYaw: 0,
-    exitPos: new THREE.Vector3(-5.5, 0, -10.35),
+    exitPos: new THREE.Vector3(-4.05, 0, -10.55),
     interactCenter: new THREE.Vector3(-5.5, 0.45, -10.8),
   });
 
@@ -1148,7 +1148,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     patrolPoints,
     navNodes,
     playerSpawn: { x: -3.2, z: -11.4, yaw: -Math.PI * 0.18 },
-    andreySpawn: { x: 2.8, z: -9.4 },
+    andreySpawn: { x: 2.2, z: -3.5 },
     yardGatePos: new THREE.Vector3(0, 0, 25.5),
   };
 }

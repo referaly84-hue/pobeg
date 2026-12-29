@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AndreyRig, createAndreyModel } from './andreyModel';
-import { horrorAudio } from './audio';
+import { horrorAudio, SpeechMood } from './audio';
 import { createMoscowTextures, MoscowTextureSet } from './textures';
 import {
   ANDREY_LINES_CHASE,
@@ -151,6 +151,7 @@ export class MoscowEscape3DEngine {
   private andreyStepTimer = 0;
   private chaseCooldown = 0;
   private lineCooldown = 8;
+  private spawnGraceTimer = 0;
 
   constructor(container: HTMLElement, cb: EngineCallbacks) {
     this.container = container;
@@ -335,7 +336,7 @@ export class MoscowEscape3DEngine {
 
     this.resetPositionsForDay();
     this.showBanner('День 1 — сбеги от Андрея и его твидового пальто!');
-    this.showAndreyLine('Ты куда собрался? Чай остывает, и пальто ещё не оценил!');
+    this.showAndreyLine('Ты куда собрался? Чай остывает, и пальто ещё не оценил!', 'patrol');
     this.emitSnapshot();
   }
 
@@ -350,20 +351,25 @@ export class MoscowEscape3DEngine {
 
     this.ax = this.world.andreySpawn.x;
     this.az = this.world.andreySpawn.z;
-    this.aYaw = 0;
+    this.aYaw = 0; // Facing south toward front door, away from bedroom!
     this.aState = 'PATROL';
-    this.patrolIdx = 1;
+    this.patrolIdx = 4; // First walk to front door in hallway, giving player breathing room
     this.navPath = [];
     this.pathRecalcTimer = 0;
     this.stuckTimer = 0;
     this.stuckLastX = this.ax;
     this.stuckLastZ = this.az;
     this.searchTimer = 0;
+    this.chaseCooldown = 0;
+    this.lineCooldown = 5.5;
+    this.spawnGraceTimer = 6.5;
     this.andrey.root.position.set(this.ax, 0, this.az);
+    this.andrey.root.rotation.y = this.aYaw;
   }
 
   pause(): void {
     if (this.phase !== 'PLAYING') return;
+    horrorAudio.stopSpeech();
     this.phase = 'PAUSED';
     this.keys.clear();
     this.touchMoveX = 0;
@@ -378,6 +384,7 @@ export class MoscowEscape3DEngine {
   }
 
   returnToMenu(): void {
+    horrorAudio.stopSpeech();
     this.phase = 'TITLE_MENU';
     this.keys.clear();
     this.hidingSpot = null;
@@ -414,6 +421,13 @@ export class MoscowEscape3DEngine {
     this.statusBanner = null;
     this.phase = 'VICTORY';
     horrorAudio.playVictory();
+    if (id === 'receipt') {
+      horrorAudio.speakAndrey('Эй, откуда у тебя этот чек?! Ладно, иди, только никому не показывай!', 'victory');
+    } else if (id === 'shawarma') {
+      horrorAudio.speakAndrey('Ооо, шаурма у метро! Ладно, брат, свободен. Бирку завтра сниму… наверное.', 'victory');
+    } else {
+      horrorAudio.speakAndrey('Стой! Куда ты уехал? А кто пальто оценит?!', 'victory');
+    }
     this.emitSnapshot();
   }
 
@@ -442,8 +456,25 @@ export class MoscowEscape3DEngine {
     horrorAudio.unlock();
 
     if (this.hidingSpot) {
-      this.px = this.hidingSpot.exitPos.x;
-      this.pz = this.hidingSpot.exitPos.z;
+      let ex = this.hidingSpot.exitPos.x;
+      let ez = this.hidingSpot.exitPos.z;
+      // Guarantee player never gets trapped inside bed/nightstand/wardrobe collider when exiting!
+      if (this.collidesAt(ex, ez, PLAYER_RADIUS)) {
+        const offsets = [
+          [0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45],
+          [0.75, 0.25], [0.75, -0.25], [-0.75, 0.25], [0.35, 0.75],
+          [1.05, 0], [0, 1.05], [1.05, 0.55],
+        ];
+        for (const [ox, oz] of offsets) {
+          if (!this.collidesAt(ex + ox, ez + oz, PLAYER_RADIUS)) {
+            ex += ox;
+            ez += oz;
+            break;
+          }
+        }
+      }
+      this.px = ex;
+      this.pz = ez;
       this.py = STAND_HEIGHT;
       this.hidingSpot = null;
       horrorAudio.playDoorCreak(false);
@@ -462,9 +493,10 @@ export class MoscowEscape3DEngine {
     this.statusBannerTimer = 2.8;
   }
 
-  private showAndreyLine(text: string): void {
+  private showAndreyLine(text: string, mood: SpeechMood = 'patrol'): void {
     this.andreyLine = text;
-    this.andreyLineTimer = 3.1;
+    this.andreyLineTimer = 3.2;
+    horrorAudio.speakAndrey(text, mood);
   }
 
   private hasItem(id: InventoryItem['id']): boolean {
@@ -931,9 +963,13 @@ export class MoscowEscape3DEngine {
         if (this.stepTimer <= 0) {
           this.stepTimer = this.crouching ? 0.56 : 0.36;
           horrorAudio.playPlayerStep(this.crouching);
-          // Loud footsteps alert Andrey nearby!
-          if (!this.crouching && Math.hypot(this.px - this.ax, this.pz - this.az) < 7.2) {
-            this.alertAndrey(this.px, this.pz, 'heard');
+          // Footsteps alert Andrey only when close (and muffled by walls!)
+          if (!this.crouching && this.spawnGraceTimer <= 0) {
+            const dStep = Math.hypot(this.px - this.ax, this.pz - this.az);
+            const hearingRange = this.hasWallBetween(this.ax, this.az, this.px, this.pz) ? 2.6 : 4.8;
+            if (dStep < hearingRange) {
+              this.alertAndrey(this.px, this.pz, 'heard');
+            }
           }
         }
       }
@@ -1238,26 +1274,48 @@ export class MoscowEscape3DEngine {
 
   private alertAndrey(x: number, z: number, reason: 'heard' | 'tv'): void {
     if (this.aState === 'CHASE') return;
+    if (reason === 'heard' && this.spawnGraceTimer > 0) return;
     this.aState = 'INVESTIGATE';
     this.investigateTarget.set(x, 0, z);
     if (this.lineCooldown <= 0 || reason === 'tv') {
-      this.showAndreyLine(pick(ANDREY_LINES_INVESTIGATE));
+      this.showAndreyLine(pick(ANDREY_LINES_INVESTIGATE), 'investigate');
       this.lineCooldown = 7;
     }
   }
 
-  private canSeePlayer(): boolean {
-    if (this.hidingSpot) return false;
-    const dist = Math.hypot(this.px - this.ax, this.pz - this.az);
-    if (dist > 10.5) return false;
-    // Simple wall segment occlusion check against solid structural walls
-    const steps = 10;
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      const sx = this.ax + (this.px - this.ax) * t;
-      const sz = this.az + (this.pz - this.az) * t;
-      if (this.collidesAt(sx, sz, 0.08)) return false;
+  private hasWallBetween(x1: number, z1: number, x2: number, z2: number): boolean {
+    const col = this.world.colliders;
+    for (let i = 0; i < col.length; i++) {
+      const c = col[i];
+      if (c.id) {
+        const door = this.doorById.get(c.id);
+        if (door && !door.colliderActive) continue;
+      }
+      if (segmentIntersectsAABB(x1, z1, x2, z2, c.minX, c.maxX, c.minZ, c.maxZ)) {
+        return true;
+      }
     }
+    return false;
+  }
+
+  private canSeePlayer(): boolean {
+    if (this.hidingSpot || this.spawnGraceTimer > 0) return false;
+    const dx = this.px - this.ax;
+    const dz = this.pz - this.az;
+    const dist = Math.hypot(dx, dz);
+    const maxSight = this.crouching ? 5.8 : 8.4;
+    if (dist > maxSight) return false;
+
+    // Exact forward field-of-view cone when not already chasing (unless practically touching)
+    if (this.aState !== 'CHASE' && dist > 1.45) {
+      const fwdX = Math.sin(this.aYaw);
+      const fwdZ = Math.cos(this.aYaw);
+      const dot = (dx / dist) * fwdX + (dz / dist) * fwdZ;
+      if (dot < 0.2) return false;
+    }
+
+    // Exact analytical slab intersection against every active wall & closed door
+    if (this.hasWallBetween(this.ax, this.az, this.px, this.pz)) return false;
     return true;
   }
 
@@ -1362,6 +1420,7 @@ export class MoscowEscape3DEngine {
     this.lineCooldown = Math.max(0, this.lineCooldown - dt);
     this.chaseCooldown = Math.max(0, this.chaseCooldown - dt);
     this.pathRecalcTimer = Math.max(0, this.pathRecalcTimer - dt);
+    this.spawnGraceTimer = Math.max(0, this.spawnGraceTimer - dt);
 
     const distToPlayer = Math.hypot(this.px - this.ax, this.pz - this.az);
 
@@ -1369,7 +1428,7 @@ export class MoscowEscape3DEngine {
       if (this.aState !== 'CHASE') {
         this.aState = 'CHASE';
         horrorAudio.playChaseSting();
-        this.showAndreyLine(pick(ANDREY_LINES_CHASE));
+        this.showAndreyLine(pick(ANDREY_LINES_CHASE), 'chase');
       }
       this.investigateTarget.set(this.px, 0, this.pz);
       this.chaseCooldown = 3.2;
@@ -1387,7 +1446,7 @@ export class MoscowEscape3DEngine {
       const wp = this.world.patrolPoints[this.patrolIdx];
       finalGoalX = wp.x;
       finalGoalZ = wp.z;
-      moveSpeed = 1.7 + (this.day - 1) * 0.24;
+      moveSpeed = 1.5 + (this.day - 1) * 0.2;
       if (Math.hypot(wp.x - this.ax, wp.z - this.az) < 0.72) {
         this.advancePatrolIndex();
         const nextWp = this.world.patrolPoints[this.patrolIdx];
@@ -1400,12 +1459,12 @@ export class MoscowEscape3DEngine {
       }
       if (this.lineCooldown <= 0) {
         this.lineCooldown = 12 + Math.random() * 6;
-        this.showAndreyLine(pick(ANDREY_LINES_PATROL));
+        this.showAndreyLine(pick(ANDREY_LINES_PATROL), 'patrol');
       }
     } else if (this.aState === 'INVESTIGATE') {
       finalGoalX = this.investigateTarget.x;
       finalGoalZ = this.investigateTarget.z;
-      moveSpeed = 2.08;
+      moveSpeed = 1.88;
       if (Math.hypot(finalGoalX - this.ax, finalGoalZ - this.az) < 1.05) {
         this.aState = 'SEARCH';
         this.searchTimer = 3.6;
@@ -1421,7 +1480,7 @@ export class MoscowEscape3DEngine {
     } else if (this.aState === 'CHASE') {
       finalGoalX = this.investigateTarget.x;
       finalGoalZ = this.investigateTarget.z;
-      moveSpeed = 2.65 + (this.day - 1) * 0.25;
+      moveSpeed = 2.38 + (this.day - 1) * 0.22;
       if (this.hasClearWalkLine(this.ax, this.az, finalGoalX, finalGoalZ)) {
         this.navPath = [this.investigateTarget.clone()];
       } else if (this.pathRecalcTimer <= 0) {
@@ -1524,8 +1583,14 @@ export class MoscowEscape3DEngine {
     this.andrey.root.rotation.y = this.aYaw;
     this.andrey.updateAnimation(dt, moveSpeed, this.elapsedTotal, this.aState === 'CHASE', this.aState === 'SEARCH');
 
-    // Check catch!
-    if (!this.hidingSpot && distToPlayer < 1.15 && this.pz < 25.0) {
+    // Check catch! Require clear line of sight (no grabbing through walls/doors) & grace period expired
+    if (
+      !this.hidingSpot &&
+      this.spawnGraceTimer <= 0 &&
+      distToPlayer < 0.96 &&
+      this.pz < 25.0 &&
+      !this.hasWallBetween(this.ax, this.az, this.px, this.pz)
+    ) {
       this.handleCaught();
     }
   }
@@ -1577,7 +1642,7 @@ export class MoscowEscape3DEngine {
         : this.caughtNumber === 2
           ? 'Ты ещё и не понимаешь?! Второй раз — уже по-взрослому!'
           : 'Всё. Третий раз. ИЗ ТЕКСТИЛЬЩИКОВ ТЫ БОЛЬШЕ НЕ ВЫЙДЕШЬ.';
-    this.showAndreyLine(line);
+    this.showAndreyLine(line, 'caught');
     this.phase = 'DAY_CAUGHT';
     this.emitSnapshot();
   }
@@ -1660,6 +1725,56 @@ export class MoscowEscape3DEngine {
     }
     horrorAudio.dispose();
   }
+}
+
+function segmentIntersectsAABB(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number
+): boolean {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  let tMin = 0;
+  let tMax = 1;
+
+  if (Math.abs(dx) < 1e-8) {
+    if (x1 < minX || x1 > maxX) return false;
+  } else {
+    const inv = 1 / dx;
+    let t1 = (minX - x1) * inv;
+    let t2 = (maxX - x1) * inv;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  if (Math.abs(dz) < 1e-8) {
+    if (z1 < minZ || z1 > maxZ) return false;
+  } else {
+    const inv = 1 / dz;
+    let t1 = (minZ - z1) * inv;
+    let t2 = (maxZ - z1) * inv;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  return true;
 }
 
 function pick(list: string[]): string {

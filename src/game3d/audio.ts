@@ -1,14 +1,105 @@
+export type SpeechMood = 'patrol' | 'investigate' | 'chase' | 'caught' | 'victory';
+
 class HorrorAudioEngine {
   private ctx: AudioContext | null = null;
   private enabled = true;
   private droneGain: GainNode | null = null;
   private droneOsc: OscillatorNode | null = null;
   private heartbeatTimer = 0;
+  private ruVoice: SpeechSynthesisVoice | null = null;
+  private speechListenerAttached = false;
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (this.droneGain && this.ctx) {
       this.droneGain.gain.setTargetAtTime(enabled ? 0.032 : 0.0, this.ctx.currentTime, 0.15);
+    }
+    if (!enabled) {
+      this.stopSpeech();
+    }
+  }
+
+  private pickRussianVoice(): void {
+    try {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return;
+      const ruVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ru'));
+      if (ruVoices.length === 0) {
+        this.ruVoice = null;
+        return;
+      }
+      // Prefer male-sounding Russian voices when available
+      const maleHints = /dmitr|pavel|yuri|yury|aleksandr|alexander|maxim|sergey|ivan|nikolay|andrey|male|муж/i;
+      this.ruVoice =
+        ruVoices.find((v) => maleHints.test(v.name)) ||
+        ruVoices.find((v) => /google/i.test(v.name)) ||
+        ruVoices[0];
+    } catch {
+      // Ignore speechSynthesis errors in restricted environments
+    }
+  }
+
+  stopSpeech(): void {
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  speakAndrey(text: string, mood: SpeechMood = 'patrol'): void {
+    if (!this.enabled || !text) return;
+    try {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      const synth = window.speechSynthesis;
+      if (!this.ruVoice) this.pickRussianVoice();
+
+      const urgent = mood === 'chase' || mood === 'caught' || mood === 'victory';
+      if (urgent) {
+        synth.cancel();
+      } else if (synth.speaking) {
+        return;
+      }
+
+      // Normalize shouting ALL CAPS so Russian TTS reads natural words instead of letters
+      const cleaned = text.replace(/[«»]/g, '').replace(/\s+/g, ' ').trim();
+      const spokenText = cleaned === cleaned.toUpperCase() && cleaned.length > 4
+        ? cleaned.charAt(0) + cleaned.slice(1).toLowerCase()
+        : cleaned;
+
+      const utter = new SpeechSynthesisUtterance(spokenText);
+      utter.lang = 'ru-RU';
+      if (this.ruVoice) utter.voice = this.ruVoice;
+
+      if (mood === 'chase') {
+        utter.pitch = 0.78;
+        utter.rate = 1.15;
+        utter.volume = 1.0;
+      } else if (mood === 'caught') {
+        utter.pitch = 0.72;
+        utter.rate = 0.96;
+        utter.volume = 1.0;
+      } else if (mood === 'investigate') {
+        utter.pitch = 0.88;
+        utter.rate = 1.02;
+        utter.volume = 0.96;
+      } else if (mood === 'victory') {
+        utter.pitch = 0.86;
+        utter.rate = 0.96;
+        utter.volume = 0.95;
+      } else {
+        utter.pitch = 0.84;
+        utter.rate = 0.95;
+        utter.volume = 0.9;
+      }
+
+      synth.resume();
+      synth.speak(utter);
+    } catch {
+      // Ignore speechSynthesis errors on unsupported WebViews
     }
   }
 
@@ -21,6 +112,19 @@ class HorrorAudioEngine {
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
+    }
+    // Prime Russian speechSynthesis voices on first user gesture
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        this.pickRussianVoice();
+        if (!this.speechListenerAttached && 'addEventListener' in window.speechSynthesis) {
+          this.speechListenerAttached = true;
+          window.speechSynthesis.addEventListener('voiceschanged', () => this.pickRussianVoice());
+        }
+        window.speechSynthesis.resume();
+      }
+    } catch {
+      // Ignore
     }
     this.startDrone();
   }
@@ -232,6 +336,7 @@ class HorrorAudioEngine {
   }
 
   dispose(): void {
+    this.stopSpeech();
     try {
       this.droneOsc?.stop();
       this.droneOsc?.disconnect();
