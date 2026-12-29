@@ -51,11 +51,24 @@ export interface HideSpotEntity {
   interactCenter: THREE.Vector3;
 }
 
+export interface LoreSpotEntity {
+  id: string;
+  label: string;
+  title: string;
+  text: string;
+  isNote: boolean;
+  read: boolean;
+  noisy?: boolean;
+  pos: THREE.Vector3;
+  mesh?: THREE.Object3D;
+}
+
 export interface BuiltWorld {
   colliders: AABB[];
   doors: DoorEntity[];
   pickups: PickupEntity[];
   hideSpots: HideSpotEntity[];
+  loreSpots: LoreSpotEntity[];
   tvMesh: THREE.Mesh;
   tvScreenMat: THREE.MeshStandardMaterial;
   tvLight: THREE.PointLight;
@@ -76,6 +89,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   const doors: DoorEntity[] = [];
   const pickups: PickupEntity[] = [];
   const hideSpots: HideSpotEntity[] = [];
+  const loreSpots: LoreSpotEntity[] = [];
   const flickerLights: { light: THREE.PointLight; baseIntensity: number; speed: number }[] = [];
 
   // Shared materials
@@ -899,7 +913,16 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     const halo = new THREE.Mesh(
       new THREE.RingGeometry(0.18, 0.24, 16),
       new THREE.MeshBasicMaterial({
-        color: id === 'aptKey' ? 0xfacc15 : id === 'cutters' ? 0xfb923c : 0x38bdf8,
+        color:
+          id === 'aptKey'
+            ? 0xfacc15
+            : id === 'cutters'
+              ? 0xfb923c
+              : id === 'intercomChip'
+                ? 0x38bdf8
+                : id === 'coatReceipt'
+                  ? 0xfbbf24
+                  : 0x34d399,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.72,
@@ -948,6 +971,138 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   chipGroup.add(chipDisc, chipRing);
   makePickup('intercomChip', 'Чип домофона', 'Чип', new THREE.Vector3(3.75, 1.88, 6.8), chipGroup);
 
+  // Secret Item 4: Coat Receipt (on living room coffee table — unlocks Ending 2!)
+  const receiptGroup = new THREE.Group();
+  const receiptPaperMat = new THREE.MeshStandardMaterial({
+    color: 0xfbf7ed,
+    roughness: 0.75,
+    emissive: 0x5c3e08,
+    emissiveIntensity: 0.35,
+  });
+  const receiptSheet = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.012, 0.28), receiptPaperMat);
+  const receiptStamp = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.016, 0.045),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+  );
+  receiptStamp.position.set(0, 0.002, 0.07);
+  receiptGroup.add(receiptSheet, receiptStamp);
+  makePickup('coatReceipt', 'Чек на пальто · 1 990 ₽', 'Чек', new THREE.Vector3(4.72, 0.61, -9.85), receiptGroup);
+
+  // Secret Item 5: Warm Shawarma (on kitchen counter between stove & sink — unlocks Ending 3!)
+  const shawarmaGroup = new THREE.Group();
+  const lavashMat = new THREE.MeshStandardMaterial({
+    color: 0xe6c796,
+    roughness: 0.82,
+    emissive: 0x164e32,
+    emissiveIntensity: 0.35,
+  });
+  const foilMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.85 });
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.28, 12), lavashMat);
+  roll.rotation.z = Math.PI / 2 - 0.18;
+  const foil = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.054, 0.12, 12), foilMat);
+  foil.rotation.z = Math.PI / 2 - 0.18;
+  foil.position.set(-0.08, -0.014, 0);
+  shawarmaGroup.add(roll, foil);
+  makePickup('shawarma', 'Тёплая шаурма у метро', 'Шаурма', new THREE.Vector3(-6.22, 0.99, -4.68), shawarmaGroup);
+
+  // =========================================================
+  // 4.5 STORY NOTES & FUNNY MOSCOW EASTER EGGS (zero PointLights!)
+  // =========================================================
+  const notePaperMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9e7,
+    roughness: 0.82,
+    emissive: 0x6b5317,
+    emissiveIntensity: 0.42,
+  });
+  const noteTapeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+  const addNoteMesh = (x: number, y: number, z: number, rotX: number, rotY: number, rotZ = 0) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.set(rotX, rotY, rotZ);
+    const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.008, 0.16), notePaperMat);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.01, 0.025), noteTapeMat);
+    strip.position.set(0, 0.002, -0.068);
+    g.add(sheet, strip);
+    scene.add(g);
+    return g;
+  };
+
+  loreSpots.push({
+    id: 'note_bedroom',
+    label: 'Прочитать записку на столе',
+    title: 'Записка от Андрея (1/3)',
+    text: '«Брат, уходить запрещено. Чай уже заварил (без сахара, как ты любишь терпеть). Пока не скажешь, что моё твидовое пальто и красный галстук — чисто имба, ключи не отдам!»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-3.45, 0.79, -7.42),
+    mesh: addNoteMesh(-3.45, 0.79, -7.42, 0, 0.18),
+  });
+
+  loreSpots.push({
+    id: 'note_living',
+    label: 'Прочитать список на стенке',
+    title: 'Распорядок дня (2/3)',
+    text: '1) Смотреть в зеркало в пальто — 40 мин. 2) Доказать соседу, что чёрная бирка — это дизайнерский ход. 3) Никого не выпускать до метро «Текстильщики». P.S. Чек выкинуть…',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(0.65, 0.9, -12.26),
+    mesh: addNoteMesh(0.65, 0.9, -12.26, 0, -0.08),
+  });
+
+  loreSpots.push({
+    id: 'note_kitchen',
+    label: 'Прочитать магнитную записку',
+    title: 'С холодильника «Минск» (3/3)',
+    text: '«Плов кончился ещё в среду. Сметану не трогать — это антиквариат 2019 года. Шаурму у метро взял на чёрный день, чтобы отпугнуть тоску. Кстати, если подойдёшь с ней — может и подобрею.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-5.78, 1.56, -1.24),
+    mesh: addNoteMesh(-5.78, 1.56, -1.24, Math.PI / 2, Math.PI / 2, 0.06),
+  });
+
+  loreSpots.push({
+    id: 'easter_rug',
+    label: 'Пощупать ковёр на стене',
+    title: 'Советский ковёр (1984)',
+    text: 'Пахнет детством, пылью и неизбежностью. Говорят, если смотреть на узор 10 минут — можно услышать, как сосед сверху роняет гантелю.',
+    isNote: false,
+    read: false,
+    pos: new THREE.Vector3(6.65, 1.5, -10.1),
+  });
+
+  loreSpots.push({
+    id: 'easter_fridge',
+    label: 'Заглянуть в холодильник «Минск»',
+    title: 'Холодильник «Минск»',
+    text: 'Внутри: пол-лимона с характером, кетчуп «Балтимор» и банка со сметаной 2019 года. Дверь захлопнулась ТАК громко, что Андрей услышал!',
+    isNote: false,
+    read: false,
+    noisy: true,
+    pos: new THREE.Vector3(-5.7, 1.15, -1.0),
+  });
+
+  loreSpots.push({
+    id: 'easter_mirror',
+    label: 'Посмотреться в зеркало',
+    title: 'Трезвый взгляд',
+    text: 'Ты выглядишь уставшим. Голос в голове шепчет: «Купи твидовое пальто с чёрной биркой по акции за 1 990 ₽ — говорят, молодит.»',
+    isNote: false,
+    read: false,
+    pos: new THREE.Vector3(6.55, 1.55, -2.2),
+  });
+
+  loreSpots.push({
+    id: 'easter_elevator',
+    label: 'Нажать кнопку лифта',
+    title: 'Лифт подъезда',
+    text: 'Кнопка задорно пискнула, но табло упрямо горит красным. Лифт застрял между 3 и 4 этажом ещё при Лужкове — только пешком!',
+    isNote: false,
+    read: false,
+    noisy: true,
+    pos: new THREE.Vector3(-4.08, 1.28, 4.65),
+  });
+
   // =========================================================
   // 5. DOORWAY-CONNECTED NAVIGATION GRAPH (BFS PATHFINDING!)
   // =========================================================
@@ -984,6 +1139,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     doors,
     pickups,
     hideSpots,
+    loreSpots,
     tvMesh,
     tvScreenMat,
     tvLight,

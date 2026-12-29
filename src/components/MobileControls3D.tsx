@@ -169,10 +169,16 @@ export const MobileControls3D: React.FC<MobileControls3DProps> = ({
           <button
             type="button"
             {...bindInstant(onInteract)}
-            className="min-h-[50px] px-4 flex items-center gap-2 rounded-2xl bg-[#f59e0b] hover:bg-[#fbbf24] active:scale-95 text-[#17120a] font-bold text-sm shadow-xl transition-transform cursor-pointer game-touch-surface"
+            className={`min-h-[50px] px-4 flex items-center gap-2 rounded-2xl active:scale-95 font-bold text-sm shadow-xl transition-transform cursor-pointer game-touch-surface ${
+              interactPrompt.actionType === 'special'
+                ? 'bg-emerald-400 hover:bg-emerald-300 text-[#052417] ring-2 ring-emerald-200/80'
+                : interactPrompt.actionType === 'lore'
+                  ? 'bg-sky-300 hover:bg-sky-200 text-[#072133]'
+                  : 'bg-[#f59e0b] hover:bg-[#fbbf24] text-[#17120a]'
+            }`}
           >
             <Hand className="h-4 w-4 shrink-0" />
-            <span className="max-w-[180px] truncate">{interactPrompt.label}</span>
+            <span className="max-w-[220px] truncate">{interactPrompt.label}</span>
           </button>
         )}
 

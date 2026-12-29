@@ -1,18 +1,23 @@
 import {
+  BookOpen,
   Check,
   EyeOff,
   Pause,
   Play,
   RotateCcw,
   Smartphone,
+  Trophy,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { MobileControls3D } from './components/MobileControls3D';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { MoscowEscape3DEngine } from './game3d/engine';
-import { Game3DSnapshot } from './game3d/types';
+import { EndingId, ENDINGS_META, Game3DSnapshot } from './game3d/types';
+
+const ENDING_ORDER: EndingId[] = ['metro', 'receipt', 'shawarma', 'caught'];
 
 const ANDREY_PHOTO = '/textures/andrey_face_clean.png';
 
@@ -37,12 +42,18 @@ const INITIAL_SNAP: Game3DSnapshot = {
   elapsedSec: 0,
   objectiveText: 'Найди Ключ от квартиры в спальне',
   statusBanner: null,
+  lorePopup: null,
+  notesFound: 0,
+  notesTotal: 3,
   andreyLine: null,
   caughtFlash: false,
   caughtStage: 0,
+  caughtNumber: 1,
   caughtBlackout: 0,
   caughtImpactFlash: 0,
   caughtFinal: false,
+  endingId: null,
+  unlockedEndings: [],
   soundEnabled: true,
 };
 
@@ -199,12 +210,16 @@ export default function App() {
             />
           )}
 
-          {/* Subtle tense red edge vignette */}
+          {/* Subtle tense red edge vignette — intensifies each catch! */}
           <div
             className="absolute inset-0"
             style={{
               background:
-                'radial-gradient(circle, transparent 42%, rgba(145, 18, 24, 0.58) 100%)',
+                snap.caughtNumber === 3
+                  ? 'radial-gradient(circle, transparent 30%, rgba(165, 12, 18, 0.78) 100%)'
+                  : snap.caughtNumber === 2
+                    ? 'radial-gradient(circle, transparent 36%, rgba(155, 16, 22, 0.68) 100%)'
+                    : 'radial-gradient(circle, transparent 44%, rgba(135, 22, 26, 0.5) 100%)',
             }}
           />
 
@@ -229,7 +244,11 @@ export default function App() {
           {/* Dramatic movie subtitle centered on bottom letterbox bar */}
           <div className="absolute bottom-2 left-0 right-0 flex flex-col items-center justify-center px-6 text-center">
             <div className="text-[10px] font-bold tracking-[0.22em] text-red-400 uppercase">
-              {snap.caughtFinal ? 'Финал · День 3' : `Попался · Переход к дню ${snap.day}`}
+              {snap.caughtNumber === 3
+                ? 'ФИНАЛ · ДЕНЬ 3 · НОКАУТ'
+                : snap.caughtNumber === 2
+                  ? 'ПОИМКА 2 · УЖЕ НЕ ШУТКИ'
+                  : 'ПОИМКА 1 · ПРЕДУПРЕЖДЕНИЕ'}
             </div>
             {snap.andreyLine && (
               <p className="mt-0.5 text-sm sm:text-base font-display text-white drop-shadow-md">
@@ -322,18 +341,28 @@ export default function App() {
                   <span className="text-white/35 hidden sm:inline" aria-hidden="true">·</span>
                   <span className="text-[#dad4e6] font-medium truncate">{snap.objectiveText}</span>
                 </div>
-                <div className="mt-0.5 flex items-center gap-3 text-[10px] font-bold">
-                  {snap.items.map((item) => (
-                    <span
-                      key={item.id}
-                      className={`flex items-center gap-0.5 ${
-                        item.collected ? 'text-emerald-300' : 'text-white/50'
-                      }`}
-                    >
-                      {item.collected && <Check className="h-3 w-3" />}
-                      <span>{item.shortName}</span>
-                    </span>
-                  ))}
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] font-bold">
+                  {snap.items
+                    .filter((item) => !item.secret || item.collected)
+                    .map((item) => (
+                      <span
+                        key={item.id}
+                        className={`flex items-center gap-0.5 ${
+                          item.secret
+                            ? 'text-amber-300'
+                            : item.collected
+                              ? 'text-emerald-300'
+                              : 'text-white/50'
+                        }`}
+                      >
+                        {item.collected && <Check className="h-3 w-3" />}
+                        <span>{item.shortName}</span>
+                      </span>
+                    ))}
+                  <span className="flex items-center gap-0.5 text-sky-300/90">
+                    <BookOpen className="h-3 w-3" />
+                    <span className="font-mono-num">{snap.notesFound}/{snap.notesTotal}</span>
+                  </span>
                   {isChasing && (
                     <span className="text-red-300 ml-1">АНДРЕЙ ГОНИТСЯ!</span>
                   )}
@@ -369,10 +398,27 @@ export default function App() {
             </div>
           )}
 
-          {snap.statusBanner && (
+          {snap.statusBanner && !snap.lorePopup && (
             <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-20 rounded-xl bg-[#141320]/90 border border-amber-400/40 px-3.5 py-1.5 text-xs font-bold text-amber-200 text-center max-w-[75vw]">
               {snap.statusBanner}
             </div>
+          )}
+
+          {snap.lorePopup && (
+            <button
+              type="button"
+              onClick={() => engineRef.current?.dismissLore()}
+              className="pointer-events-auto fixed top-16 left-1/2 -translate-x-1/2 z-[25] w-[min(90vw,440px)] rounded-2xl bg-[#1b1929]/95 border border-sky-300/40 px-4 py-2.5 text-left shadow-2xl cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span>{snap.lorePopup.title}</span>
+                </div>
+                <X className="h-3.5 w-3.5 text-white/50 shrink-0" />
+              </div>
+              <p className="mt-1 text-xs text-[#ece8f4] leading-snug">{snap.lorePopup.text}</p>
+            </button>
           )}
 
           {snap.andreyLine && !snap.caughtFlash && (
@@ -415,6 +461,10 @@ export default function App() {
               Москва · Текстильщики · 3D
             </span>
             <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1 rounded-xl bg-[#1a1829]/85 border border-white/15 px-2.5 h-10 text-xs font-bold text-amber-200 font-mono-num">
+                <Trophy className="h-3.5 w-3.5 text-amber-300" />
+                <span>{snap.unlockedEndings.length}/4</span>
+              </span>
               <button
                 type="button"
                 onClick={() => engineRef.current?.toggleSound()}
@@ -435,7 +485,7 @@ export default function App() {
               Побег от Андрея
             </h1>
             <p className="mt-2 text-xs sm:text-sm text-[#e0dbe9] leading-snug">
-              Выберись из квартиры через подъезд и вечерний двор к метро «Текстильщики». У тебя 3 дня.
+              Андрей купил твидовое пальто с биркой и не выпускает из кв. 47, пока ты его не похвалишь. Выберись к метро или найди секретную концовку!
             </p>
             <button
               type="button"
@@ -486,46 +536,112 @@ export default function App() {
         </div>
       )}
 
-      {/* VICTORY */}
-      {snap.phase === 'VICTORY' && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/78 p-4">
-          <div className="w-full max-w-md rounded-3xl bg-[#1e1b2f] border border-purple-400/40 p-5 text-center shadow-2xl">
-            <div className="text-xs font-bold text-purple-300">Станция «Текстильщики»</div>
-            <h2 className="mt-1 font-display text-2xl text-white">Ты сбежал!</h2>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#dcd7e6]">
-              Выбрался из квартиры, открыл домофон и успел уйти во двор раньше Андрея.
-            </p>
-            <div className="mt-3 flex items-center justify-center gap-4 text-sm font-mono-num text-amber-300">
-              <span>Время: {formatTime(snap.elapsedSec)}</span>
-              <span>·</span>
-              <span>День {snap.day}</span>
+      {/* VICTORY (3 distinct endings: metro / receipt / shawarma) */}
+      {snap.phase === 'VICTORY' && (() => {
+        const end = ENDINGS_META[snap.endingId ?? 'metro'];
+        const borderCls =
+          end.accent === 'amber'
+            ? 'border-amber-400/50'
+            : end.accent === 'emerald'
+              ? 'border-emerald-400/50'
+              : 'border-purple-400/50';
+        const badgeCls =
+          end.accent === 'amber'
+            ? 'text-amber-300'
+            : end.accent === 'emerald'
+              ? 'text-emerald-300'
+              : 'text-purple-300';
+        return (
+          <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/78 p-3">
+            <div className={`w-full max-w-lg rounded-3xl bg-[#1e1b2f] border ${borderCls} p-4 sm:p-5 text-center shadow-2xl`}>
+              <div className={`text-[11px] font-bold uppercase tracking-wider ${badgeCls}`}>{end.badge}</div>
+              <h2 className="mt-0.5 font-display text-2xl text-white">{end.title}</h2>
+              <p className="mt-1.5 text-xs sm:text-sm text-[#dcd7e6] leading-snug">{end.story}</p>
+              <div className="mt-2.5 flex items-center justify-center gap-3 text-xs font-mono-num text-amber-300">
+                <span>Время: {formatTime(snap.elapsedSec)}</span>
+                <span>·</span>
+                <span>День {snap.day}</span>
+                <span>·</span>
+                <span>Записки: {snap.notesFound}/{snap.notesTotal}</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-1.5 text-left">
+                {ENDING_ORDER.map((id) => {
+                  const info = ENDINGS_META[id];
+                  const unlocked = snap.unlockedEndings.includes(id);
+                  return (
+                    <div
+                      key={id}
+                      className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[10px] font-bold border ${
+                        unlocked
+                          ? 'bg-white/10 border-white/20 text-white'
+                          : 'bg-black/25 border-white/5 text-white/40'
+                      }`}
+                    >
+                      <Check className={`h-3 w-3 shrink-0 ${unlocked ? 'text-emerald-300' : 'opacity-20'}`} />
+                      <span className="truncate">{unlocked ? info.title : '??? (не открыто)'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleStartGame}
+                  className="flex-1 min-h-[46px] flex items-center justify-center gap-2 rounded-2xl bg-[#f59e0b] text-[#1a120a] font-display text-sm sm:text-base cursor-pointer"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Сыграть ещё ({snap.unlockedEndings.length}/4)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.returnToMenu()}
+                  className="min-h-[46px] px-4 rounded-2xl bg-white/10 text-xs font-bold text-white cursor-pointer"
+                >
+                  Меню
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleStartGame}
-              className="mt-4 w-full min-h-[48px] flex items-center justify-center gap-2 rounded-2xl bg-[#f59e0b] text-[#1a120a] font-display text-base cursor-pointer"
-            >
-              <RotateCcw className="h-5 w-5" />
-              <span>Сыграть ещё</span>
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* GAME OVER */}
-      {snap.phase === 'GAME_OVER' && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/82 p-4">
-          <div className="w-full max-w-md rounded-3xl bg-[#201822] border border-red-500/40 p-5 flex items-center gap-4 text-left shadow-2xl">
-            <img
-              src={ANDREY_PHOTO}
-              alt="Андрей"
-              className="h-20 w-20 rounded-2xl object-contain bg-[#1b161a] p-1 border-2 border-red-400 shrink-0"
-            />
-            <div className="flex-1 min-w-0">
-              <h2 className="font-display text-xl text-white">Конец игры — День 3</h2>
-              <p className="mt-1 text-xs text-[#e0cfd2]">
-                Андрей поймал тебя 3 раза. В следующий раз приседай и включай ТВ!
-              </p>
+      {/* GAME OVER (Ending 4: Caught) */}
+      {snap.phase === 'GAME_OVER' && (() => {
+        const end = ENDINGS_META.caught;
+        return (
+          <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/82 p-3">
+            <div className="w-full max-w-lg rounded-3xl bg-[#201822] border border-red-500/45 p-4 sm:p-5 text-left shadow-2xl">
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={ANDREY_PHOTO}
+                  alt="Андрей"
+                  className="h-20 w-20 rounded-2xl object-contain bg-[#1b161a] p-1 border-2 border-red-400 shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-red-400">{end.badge}</div>
+                  <h2 className="font-display text-xl text-white">{end.title}</h2>
+                  <p className="mt-0.5 text-xs text-[#e0cfd2] leading-snug">{end.story}</p>
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-1.5">
+                {ENDING_ORDER.map((id) => {
+                  const info = ENDINGS_META[id];
+                  const unlocked = snap.unlockedEndings.includes(id);
+                  return (
+                    <div
+                      key={id}
+                      className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[10px] font-bold border ${
+                        unlocked
+                          ? 'bg-white/10 border-white/20 text-white'
+                          : 'bg-black/25 border-white/5 text-white/40'
+                      }`}
+                    >
+                      <Check className={`h-3 w-3 shrink-0 ${unlocked ? 'text-emerald-300' : 'opacity-20'}`} />
+                      <span className="truncate">{unlocked ? info.title : '??? (не открыто)'}</span>
+                    </div>
+                  );
+                })}
+              </div>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
@@ -533,7 +649,7 @@ export default function App() {
                   className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl bg-[#f59e0b] text-[#1a120a] font-display text-sm cursor-pointer"
                 >
                   <RotateCcw className="h-4 w-4" />
-                  <span>Снова</span>
+                  <span>Снова ({snap.unlockedEndings.length}/4)</span>
                 </button>
                 <button
                   type="button"
@@ -545,8 +661,8 @@ export default function App() {
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <OfflineIndicator />
     </div>

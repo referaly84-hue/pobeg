@@ -4,17 +4,40 @@ import { AndreyRig, createAndreyModel } from './andreyModel';
 import { horrorAudio } from './audio';
 import { createMoscowTextures, MoscowTextureSet } from './textures';
 import {
-  ANDREY_LINES_CAUGHT,
   ANDREY_LINES_CHASE,
   ANDREY_LINES_INVESTIGATE,
   ANDREY_LINES_PATROL,
   AndreyState,
+  EndingId,
   Game3DSnapshot,
   GamePhase,
   InteractPrompt,
   InventoryItem,
 } from './types';
-import { AABB, buildMoscowWorld, BuiltWorld, DoorEntity, HideSpotEntity, PickupEntity } from './worldBuilder';
+import { buildMoscowWorld, BuiltWorld, DoorEntity, HideSpotEntity, PickupEntity } from './worldBuilder';
+
+const ENDINGS_STORAGE_KEY = 'andrey_escape_endings_v1';
+const ALL_ENDING_IDS: EndingId[] = ['metro', 'receipt', 'shawarma', 'caught'];
+
+function loadUnlockedEndings(): EndingId[] {
+  try {
+    const raw = window.localStorage.getItem(ENDINGS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((x): x is EndingId => ALL_ENDING_IDS.includes(x as EndingId));
+  } catch {
+    return [];
+  }
+}
+
+function saveUnlockedEndings(list: EndingId[]): void {
+  try {
+    window.localStorage.setItem(ENDINGS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota or private-mode failures
+  }
+}
 
 // Pre-allocated scratch helpers (zero GC inside render loop)
 const _vec3A = new THREE.Vector3();
@@ -91,12 +114,17 @@ export class MoscowEscape3DEngine {
   private tvTimer = 0;
   private statusBanner: string | null = null;
   private statusBannerTimer = 0;
+  private lorePopup: { title: string; text: string } | null = null;
+  private lorePopupTimer = 0;
+  private endingId: EndingId | null = null;
+  private unlockedEndings: EndingId[] = loadUnlockedEndings();
   private andreyLine: string | null = null;
   private andreyLineTimer = 0;
   private caughtFlash = false;
   private caughtElapsed = 0;
-  private caughtDuration = 3.7;
+  private caughtDuration = 3.4;
   private caughtFinal = false;
+  private caughtNumber: 1 | 2 | 3 = 1;
   private caughtStage: 0 | 1 | 2 | 3 = 0;
   private caughtBlackout = 0;
   private caughtImpactFlash = 0;
@@ -104,8 +132,7 @@ export class MoscowEscape3DEngine {
   private caughtDirX = 0;
   private caughtDirZ = 1;
   private caughtNextShakeSfx = 0;
-  private caughtPlayedSlap = false;
-  private caughtPlayedThud = false;
+  private caughtCueFlags = new Set<string>();
   private caughtSnapTimer = 0;
 
   // Andrey AI
@@ -281,12 +308,20 @@ export class MoscowEscape3DEngine {
     this.flashlightOn = true;
     this.tvOn = false;
     this.tvTimer = 0;
+    this.lorePopup = null;
+    this.lorePopupTimer = 0;
+    this.endingId = null;
     this.locks = { aptKeyUnlocked: false, aptChainCut: false, intercomUnlocked: false };
 
     // Reset pickups
     for (const p of this.world.pickups) {
       p.collected = false;
       p.mesh.visible = true;
+    }
+
+    // Reset story notes & easter eggs
+    for (const ls of this.world.loreSpots) {
+      ls.read = false;
     }
 
     // Reset doors
@@ -299,8 +334,8 @@ export class MoscowEscape3DEngine {
     }
 
     this.resetPositionsForDay();
-    this.showBanner('День 1 — выберись из квартиры!');
-    this.showAndreyLine('Ты куда собрался? Посиди ещё.');
+    this.showBanner('День 1 — сбеги от Андрея и его твидового пальто!');
+    this.showAndreyLine('Ты куда собрался? Чай остывает, и пальто ещё не оценил!');
     this.emitSnapshot();
   }
 
@@ -349,11 +384,36 @@ export class MoscowEscape3DEngine {
     this.caughtFlash = false;
     this.andreyLine = null;
     this.statusBanner = null;
+    this.lorePopup = null;
+    this.lorePopupTimer = 0;
     this.ax = 2.8;
     this.az = -9.75;
     this.aYaw = 0;
     this.navPath = [];
     this.andrey.root.position.set(this.ax, 0, this.az);
+    this.emitSnapshot();
+  }
+
+  dismissLore(): void {
+    this.lorePopup = null;
+    this.lorePopupTimer = 0;
+    this.emitSnapshot();
+  }
+
+  private unlockEnding(id: EndingId): void {
+    if (!this.unlockedEndings.includes(id)) {
+      this.unlockedEndings = [...this.unlockedEndings, id];
+      saveUnlockedEndings(this.unlockedEndings);
+    }
+  }
+
+  private triggerEnding(id: EndingId): void {
+    this.unlockEnding(id);
+    this.endingId = id;
+    this.lorePopup = null;
+    this.statusBanner = null;
+    this.phase = 'VICTORY';
+    horrorAudio.playVictory();
     this.emitSnapshot();
   }
 
@@ -487,6 +547,10 @@ export class MoscowEscape3DEngine {
       this.statusBannerTimer -= dt;
       if (this.statusBannerTimer <= 0) this.statusBanner = null;
     }
+    if (this.lorePopupTimer > 0) {
+      this.lorePopupTimer -= dt;
+      if (this.lorePopupTimer <= 0) this.lorePopup = null;
+    }
     if (this.andreyLineTimer > 0) {
       this.andreyLineTimer -= dt;
       if (this.andreyLineTimer <= 0) this.andreyLine = null;
@@ -506,17 +570,16 @@ export class MoscowEscape3DEngine {
       return;
     }
 
-    // Dramatic 3-stage 3D Caught Cutscene (Granny-style grab → shake → shove/fall!)
+    // 3 COMPLETELY DIFFERENT, ESCALATING 3D CAUGHT CUTSCENES!
     if (this.phase === 'DAY_CAUGHT') {
       this.caughtElapsed += dt;
       const t = this.caughtElapsed;
+      const num = this.caughtNumber;
 
-      // Update Andrey's exact articulated grab/shake/slap/loom choreography
       this.andrey.root.position.set(this.ax, 0, this.az);
       this.andrey.root.rotation.y = Math.atan2(this.caughtDirX, this.caughtDirZ);
-      this.andrey.updateCaughtPose(t, this.caughtFinal ? MAX_DAYS : this.day - 1);
+      this.andrey.updateCaughtPose(t, num);
 
-      // Compute dramatic camera position along Andrey → player axis
       const rightX = -this.caughtDirZ;
       const rightZ = this.caughtDirX;
       let camDist = this.caughtBaseDist;
@@ -525,79 +588,272 @@ export class MoscowEscape3DEngine {
       let shakeY = 0;
       let roll = 0;
       let lookY = 1.56;
+      let lightColor = 0xfff1cc;
+      let lightIntensity = 18;
       let stage: 0 | 1 | 2 | 3 = 1;
 
-      if (t < 0.48) {
-        // Stage 1: Surprise lunge & collar grab
-        stage = 1;
-        const p = Math.min(1, t / 0.36);
-        const ease = 1 - Math.pow(1 - p, 3);
-        camDist = THREE.MathUtils.lerp(1.38, 0.92, ease);
-        camY = THREE.MathUtils.lerp(1.56, 1.58, ease);
-        lookY = 1.6;
-        shakeX = Math.sin(t * 50) * 0.015 * (1 - p);
-        this.caughtImpactFlash = Math.max(0, 0.45 - t * 1.4);
-        this.caughtBlackout = 0;
-      } else if (t < 1.55) {
-        // Stage 2: Violent collar shake & stern lecture
-        stage = 2;
-        const st = t - 0.48;
-        const intensity = this.caughtFinal ? 1.28 : 1.0 + (this.day - 2) * 0.14;
-        const sway = Math.sin(st * (22 * intensity));
-        camDist = 0.88 + Math.sin(st * 14) * 0.05;
-        camY = 1.58 + Math.abs(sway) * 0.05;
-        shakeX = sway * 0.095 * intensity;
-        shakeY = Math.cos(st * 30) * 0.04;
-        roll = sway * 0.13 * intensity;
-        lookY = 1.6;
-        this.caughtImpactFlash = 0;
-        if (t >= this.caughtNextShakeSfx) {
-          this.caughtNextShakeSfx = t + 0.28;
-          horrorAudio.playGrabShake();
+      const once = (key: string, fn: () => void) => {
+        if (!this.caughtCueFlags.has(key)) {
+          this.caughtCueFlags.add(key);
+          fn();
         }
-      } else if (t < 2.02) {
-        // Stage 3a: Tense windup pull-back
-        stage = 3;
-        const p = Math.min(1, (t - 1.55) / 0.42);
-        camDist = THREE.MathUtils.lerp(0.88, 1.06, p);
-        camY = 1.56;
-        roll = THREE.MathUtils.lerp(0, -0.08, p);
-        lookY = 1.58;
-        this.caughtImpactFlash = 0;
-      } else if (t < 2.38) {
-        // Stage 3b: Impact shove & wild camera whip!
-        stage = 3;
-        if (!this.caughtPlayedSlap) {
-          this.caughtPlayedSlap = true;
-          horrorAudio.playSlapImpact();
-          this.caughtImpactFlash = 1.0;
-        }
-        const p = Math.min(1, (t - 2.02) / 0.36);
-        camDist = THREE.MathUtils.lerp(1.06, 1.48, p);
-        camY = THREE.MathUtils.lerp(1.56, 0.72, p * p);
-        shakeX = Math.sin(p * 28) * 0.12 * (1 - p * 0.5);
-        roll = THREE.MathUtils.lerp(-0.08, 1.18, Math.pow(p, 0.75));
-        lookY = THREE.MathUtils.lerp(1.58, 1.32, p);
-        this.caughtImpactFlash = Math.max(0, 1.0 - p * 2.2);
-      } else {
-        // Stage 3c: Fallen on floor looking UP at Andrey towering above + blinking blackout!
-        stage = 3;
-        if (!this.caughtPlayedThud) {
-          this.caughtPlayedThud = true;
-          horrorAudio.playFloorThud();
-        }
-        const ft = t - 2.38;
-        const settle = Math.min(1, ft / 0.25);
-        camDist = 1.48 + settle * 0.12;
-        camY = THREE.MathUtils.lerp(0.72, 0.34, settle);
-        roll = THREE.MathUtils.lerp(1.18, 1.05, settle) + Math.sin(ft * 6) * 0.02 * (1 - settle);
-        lookY = 1.52;
-        this.caughtImpactFlash = 0;
+      };
 
-        // Eyelids blink briefly then fade smoothly to black
-        if (ft < 0.35) this.caughtBlackout = Math.min(0.6, ft * 1.7);
-        else if (ft < 0.62) this.caughtBlackout = THREE.MathUtils.lerp(0.6, 0.15, (ft - 0.35) / 0.27);
-        else this.caughtBlackout = Math.min(1, 0.15 + ((ft - 0.62) / 0.62) * 0.95);
+      if (num === 1) {
+        // ===== SCENE 1: «Предупреждение за воротник» (0..3.4s) =====
+        lightColor = 0xffe4b5;
+        if (t < 0.48) {
+          stage = 1;
+          const p = Math.min(1, t / 0.34);
+          camDist = THREE.MathUtils.lerp(1.36, 0.94, 1 - Math.pow(1 - p, 3));
+          camY = 1.56;
+          lookY = 1.6;
+          this.caughtImpactFlash = Math.max(0, 0.38 - t * 1.2);
+          this.caughtBlackout = 0;
+        } else if (t < 1.38) {
+          stage = 2;
+          const st = t - 0.48;
+          const sway = Math.sin(st * 19);
+          camDist = 0.92 + Math.sin(st * 12) * 0.04;
+          camY = 1.57 + Math.abs(sway) * 0.04;
+          shakeX = sway * 0.075;
+          roll = sway * 0.1;
+          lookY = 1.6;
+          this.caughtImpactFlash = 0;
+          if (t >= this.caughtNextShakeSfx) {
+            this.caughtNextShakeSfx = t + 0.32;
+            horrorAudio.playGrabShake();
+          }
+        } else if (t < 1.82) {
+          stage = 3;
+          const p = Math.min(1, (t - 1.38) / 0.4);
+          camDist = THREE.MathUtils.lerp(0.92, 1.08, p);
+          roll = THREE.MathUtils.lerp(0, -0.06, p);
+          this.caughtImpactFlash = 0;
+        } else if (t < 2.16) {
+          stage = 3;
+          once('d1_slap', () => {
+            horrorAudio.playSlapImpact();
+            this.caughtImpactFlash = 0.85;
+          });
+          const p = Math.min(1, (t - 1.82) / 0.34);
+          camDist = THREE.MathUtils.lerp(1.08, 1.44, p);
+          camY = THREE.MathUtils.lerp(1.56, 0.78, p * p);
+          roll = THREE.MathUtils.lerp(-0.06, 0.95, p);
+          lookY = THREE.MathUtils.lerp(1.58, 1.38, p);
+          this.caughtImpactFlash = Math.max(0, 0.85 - p * 2.1);
+        } else {
+          stage = 3;
+          once('d1_thud', () => horrorAudio.playFloorThud());
+          const ft = t - 2.16;
+          const settle = Math.min(1, ft / 0.28);
+          camDist = 1.44 + settle * 0.1;
+          camY = THREE.MathUtils.lerp(0.78, 0.42, settle);
+          roll = THREE.MathUtils.lerp(0.95, 0.88, settle);
+          lookY = 1.5;
+          this.caughtImpactFlash = 0;
+          this.caughtBlackout = Math.min(1, Math.max(0, (ft - 0.35) / 0.82));
+        }
+      } else if (num === 2) {
+        // ===== SCENE 2: «Жёсткий допрос и двойной удар» (0..4.4s) =====
+        lightColor = Math.sin(t * 20) > 0 ? 0xff7b66 : 0xffcbb0;
+        lightIntensity = 22;
+        if (t < 0.42) {
+          // Lifts player straight UP by collar!
+          stage = 1;
+          const p = Math.min(1, t / 0.3);
+          camDist = THREE.MathUtils.lerp(1.3, 0.82, 1 - Math.pow(1 - p, 3));
+          camY = THREE.MathUtils.lerp(1.56, 1.72, p);
+          lookY = 1.56;
+          this.caughtImpactFlash = Math.max(0, 0.52 - t * 1.6);
+          this.caughtBlackout = 0;
+        } else if (t < 1.18) {
+          // Vertical lift-and-drop violent shake!
+          stage = 2;
+          const st = t - 0.42;
+          const lift = Math.sin(st * 24);
+          camDist = 0.8;
+          camY = 1.68 + lift * 0.12;
+          shakeX = Math.cos(st * 18) * 0.08;
+          roll = lift * 0.14;
+          lookY = 1.56;
+          if (t >= this.caughtNextShakeSfx) {
+            this.caughtNextShakeSfx = t + 0.24;
+            horrorAudio.playGrabShake();
+          }
+        } else if (t < 1.56) {
+          // Windup LEFT hook
+          stage = 2;
+          const p = Math.min(1, (t - 1.18) / 0.32);
+          camDist = THREE.MathUtils.lerp(0.8, 0.96, p);
+          camY = 1.58;
+          roll = THREE.MathUtils.lerp(0, -0.1, p);
+        } else if (t < 1.92) {
+          // HIT #1: LEFT HOOK — snaps head hard to the RIGHT!
+          stage = 3;
+          once('d2_hit1', () => {
+            horrorAudio.playSlapImpact();
+            this.caughtImpactFlash = 0.9;
+          });
+          const p = Math.min(1, (t - 1.56) / 0.36);
+          const whip = Math.sin(Math.min(1, p * 1.4) * Math.PI);
+          camDist = 0.98 + whip * 0.16;
+          camY = 1.52;
+          shakeX = whip * 0.22;
+          roll = whip * -0.45;
+          lookY = 1.58;
+          this.caughtImpactFlash = Math.max(0, 0.9 - p * 2.4);
+        } else if (t < 2.42) {
+          // Windup brutal RIGHT cross
+          stage = 3;
+          const p = Math.min(1, (t - 1.92) / 0.38);
+          camDist = THREE.MathUtils.lerp(0.98, 1.06, p);
+          camY = 1.56;
+          shakeX = THREE.MathUtils.lerp(0, -0.05, p);
+          roll = THREE.MathUtils.lerp(0, 0.14, p);
+          this.caughtImpactFlash = 0;
+        } else if (t < 2.78) {
+          // HIT #2: HEAVY RIGHT CROSS — blasts player LEFT onto the floor!
+          stage = 3;
+          once('d2_hit2', () => {
+            horrorAudio.playHeavyPunch();
+            this.caughtImpactFlash = 1.0;
+          });
+          const p = Math.min(1, (t - 2.42) / 0.36);
+          camDist = THREE.MathUtils.lerp(1.06, 1.52, p);
+          camY = THREE.MathUtils.lerp(1.56, 0.62, p * p);
+          shakeX = -Math.sin(p * 18) * 0.18;
+          roll = THREE.MathUtils.lerp(0.14, -1.32, Math.pow(p, 0.72));
+          lookY = THREE.MathUtils.lerp(1.58, 1.35, p);
+          this.caughtImpactFlash = Math.max(0, 1.0 - p * 2.1);
+        } else {
+          // Andrey looms over fallen player on floor, blinking eyes close heavily
+          stage = 3;
+          once('d2_thud', () => horrorAudio.playFloorThud());
+          const ft = t - 2.78;
+          const settle = Math.min(1, ft / 0.25);
+          camDist = 1.48 - settle * 0.16; // Slowly leans closer overhead!
+          camY = THREE.MathUtils.lerp(0.62, 0.32, settle);
+          roll = -1.24 + Math.sin(ft * 6) * 0.03;
+          lookY = 1.52;
+          this.caughtImpactFlash = 0;
+          if (ft < 0.4) this.caughtBlackout = Math.min(0.68, ft * 1.7);
+          else if (ft < 0.72) this.caughtBlackout = THREE.MathUtils.lerp(0.68, 0.18, (ft - 0.4) / 0.32);
+          else this.caughtBlackout = Math.min(1, 0.18 + ((ft - 0.72) / 0.8) * 0.92);
+        }
+      } else {
+        // ===== SCENE 3 (FINALE): «Безжалостный разнос и нокаут» (0..5.6s) =====
+        lightColor = Math.sin(t * 32) > 0 ? 0xff4238 : 0xffd2cc;
+        lightIntensity = 25;
+        if (t < 0.38) {
+          stage = 1;
+          const p = Math.min(1, t / 0.24);
+          camDist = THREE.MathUtils.lerp(1.24, 0.72, 1 - Math.pow(1 - p, 3));
+          camY = 1.62;
+          lookY = 1.62;
+          this.caughtImpactFlash = Math.max(0, 0.7 - t * 2.0);
+          this.caughtBlackout = 0;
+        } else if (t < 1.12) {
+          stage = 2;
+          const st = t - 0.38;
+          const s = Math.sin(st * 32);
+          camDist = 0.72 + Math.sin(st * 18) * 0.06;
+          camY = 1.62 + s * 0.08;
+          shakeX = s * 0.125;
+          shakeY = Math.cos(st * 34) * 0.05;
+          roll = s * 0.2;
+          lookY = 1.62;
+          this.caughtImpactFlash = 0;
+          if (t >= this.caughtNextShakeSfx) {
+            this.caughtNextShakeSfx = t + 0.19;
+            horrorAudio.playGrabShake();
+          }
+        } else if (t < 1.48) {
+          stage = 2;
+          const p = Math.min(1, (t - 1.12) / 0.3);
+          camDist = THREE.MathUtils.lerp(0.72, 0.94, p);
+          roll = 0;
+        } else if (t < 1.76) {
+          // COMBO HIT #1: RIGHT whip!
+          stage = 3;
+          once('d3_h1', () => {
+            horrorAudio.playSlapImpact();
+            this.caughtImpactFlash = 0.85;
+          });
+          const p = Math.min(1, (t - 1.48) / 0.28);
+          const w = Math.sin(Math.min(1, p * 1.45) * Math.PI);
+          camDist = 0.96 + w * 0.14;
+          shakeX = -w * 0.22;
+          roll = w * 0.42;
+          this.caughtImpactFlash = Math.max(0, 0.85 - p * 2.8);
+        } else if (t < 2.1) {
+          stage = 3;
+          const p = Math.min(1, (t - 1.76) / 0.28);
+          camDist = 0.96;
+          shakeX = 0;
+          roll = THREE.MathUtils.lerp(0.1, -0.1, p);
+          this.caughtImpactFlash = 0;
+        } else if (t < 2.38) {
+          // COMBO HIT #2: LEFT whip!
+          stage = 3;
+          once('d3_h2', () => {
+            horrorAudio.playHeavyPunch();
+            this.caughtImpactFlash = 0.95;
+          });
+          const p = Math.min(1, (t - 2.1) / 0.28);
+          const w = Math.sin(Math.min(1, p * 1.45) * Math.PI);
+          camDist = 0.98 + w * 0.18;
+          shakeX = w * 0.26;
+          roll = w * -0.5;
+          this.caughtImpactFlash = Math.max(0, 0.95 - p * 2.8);
+        } else if (t < 2.98) {
+          // Terrifying overhead windup — slow slight pull-up looking at his raised arms!
+          stage = 3;
+          const p = Math.min(1, (t - 2.38) / 0.5);
+          camDist = THREE.MathUtils.lerp(0.98, 1.18, p);
+          camY = THREE.MathUtils.lerp(1.56, 1.24, p);
+          lookY = THREE.MathUtils.lerp(1.58, 1.72, p);
+          roll = Math.sin(t * 16) * 0.04;
+          this.caughtImpactFlash = 0;
+        } else if (t < 3.36) {
+          // COMBO HIT #3: DOUBLE-HANDED KNOCKOUT SLAM!
+          stage = 3;
+          once('d3_ko', () => {
+            horrorAudio.playKnockoutBoom();
+            this.caughtImpactFlash = 1.0;
+          });
+          const p = Math.min(1, (t - 2.98) / 0.38);
+          camDist = THREE.MathUtils.lerp(1.18, 1.62, p);
+          camY = THREE.MathUtils.lerp(1.24, 0.28, p * p);
+          shakeX = Math.sin(p * 36) * 0.16 * (1 - p * 0.4);
+          roll = THREE.MathUtils.lerp(0, 1.92, Math.pow(p, 0.72)); // Almost upside down!
+          lookY = THREE.MathUtils.lerp(1.72, 1.42, p);
+          this.caughtImpactFlash = Math.max(0, 1.0 - p * 1.9);
+        } else if (t < 4.75) {
+          // Upside-down floor gaze with disoriented sway
+          stage = 3;
+          once('d3_thud', () => horrorAudio.playFloorThud());
+          const ft = t - 3.36;
+          camDist = THREE.MathUtils.lerp(1.62, 1.12, Math.min(1, ft / 1.1));
+          camY = 0.28;
+          roll = 1.88 + Math.sin(ft * 4.5) * 0.06;
+          lookY = 1.54;
+          this.caughtImpactFlash = 0;
+          if (ft < 0.45) this.caughtBlackout = Math.min(0.75, ft * 1.6);
+          else if (ft < 0.85) this.caughtBlackout = THREE.MathUtils.lerp(0.75, 0.14, (ft - 0.45) / 0.4);
+          else this.caughtBlackout = 0.14;
+        } else {
+          // FINAL REACH straight into camera lens → abrupt black cut!
+          stage = 3;
+          once('d3_reach', () => horrorAudio.playFinalReach());
+          const p = Math.min(1, (t - 4.75) / 0.55);
+          camDist = THREE.MathUtils.lerp(1.12, 0.58, p);
+          camY = THREE.MathUtils.lerp(0.28, 1.26, p);
+          roll = THREE.MathUtils.lerp(1.88, 0.35, p);
+          shakeX = Math.sin(t * 48) * 0.09 * p;
+          lookY = 1.58;
+          this.caughtBlackout = Math.min(1, Math.max(0, (p - 0.42) / 0.4));
+        }
       }
 
       const cx = this.ax + this.caughtDirX * camDist + rightX * shakeX;
@@ -606,12 +862,12 @@ export class MoscowEscape3DEngine {
       this.camera.lookAt(this.ax, lookY, this.az);
       this.camera.rotateZ(roll);
 
-      // Dramatic close-up horror light from slightly below illuminating Andrey's real photo face!
-      this.flashlight.intensity = stage === 2 ? 22 + Math.sin(t * 24) * 5 : 19;
+      this.flashlight.color.setHex(lightColor);
+      this.flashlight.intensity = lightIntensity;
       this.flashlight.position.set(
-        this.ax + this.caughtDirX * 0.95 + rightX * 0.28,
-        stage === 3 && t > 2.3 ? 0.55 : 1.15,
-        this.az + this.caughtDirZ * 0.95 + rightZ * 0.28
+        this.ax + this.caughtDirX * 0.9 + rightX * 0.28,
+        stage === 3 && camY < 0.65 ? 0.5 : 1.15,
+        this.az + this.caughtDirZ * 0.9 + rightZ * 0.28
       );
       this.flashlightTarget.position.set(this.ax, 1.62, this.az);
 
@@ -623,11 +879,14 @@ export class MoscowEscape3DEngine {
       }
 
       if (t >= this.caughtDuration) {
+        this.flashlight.color.setHex(0xfff1cc);
         this.caughtFlash = false;
         this.caughtStage = 0;
         this.caughtBlackout = 0;
         this.caughtImpactFlash = 0;
         if (this.caughtFinal) {
+          this.unlockEnding('caught');
+          this.endingId = 'caught';
           this.phase = 'GAME_OVER';
         } else {
           this.phase = 'PLAYING';
@@ -701,9 +960,7 @@ export class MoscowEscape3DEngine {
 
     // Check Victory (stepped outside courtyard gate z > 25.8!)
     if (this.pz > 25.8) {
-      this.phase = 'VICTORY';
-      horrorAudio.playVictory();
-      this.emitSnapshot();
+      this.triggerEnding('metro');
       return;
     }
 
@@ -823,6 +1080,60 @@ export class MoscowEscape3DEngine {
       );
     }
 
+    // Secret Ending Prompts right when player confronts Andrey with receipt or shawarma!
+    if (!this.hidingSpot) {
+      const distAndrey = Math.hypot(this.px - this.ax, this.pz - this.az);
+      if (this.hasItem('shawarma') && distAndrey < 4.1) {
+        this.currentInteract = {
+          prompt: {
+            id: 'secret_shawarma',
+            label: 'Угостить Андрея шаурмой!',
+            subLabel: 'Секретная добрая концовка',
+            actionType: 'special',
+          },
+          exec: () => this.triggerEnding('shawarma'),
+        };
+        return;
+      }
+      if (this.hasItem('coatReceipt') && distAndrey < 3.9) {
+        this.currentInteract = {
+          prompt: {
+            id: 'secret_receipt',
+            label: 'Показать чек на пальто (1 990 ₽)!',
+            subLabel: 'Секретная концовка · Троллинг',
+            actionType: 'special',
+          },
+          exec: () => this.triggerEnding('receipt'),
+        };
+        return;
+      }
+    }
+
+    // Story notes & funny Moscow easter eggs
+    for (const ls of this.world.loreSpots) {
+      consider(
+        ls.pos,
+        2.6,
+        {
+          id: ls.id,
+          label: ls.label,
+          subLabel: ls.isNote && ls.read ? 'Уже прочитано' : undefined,
+          actionType: 'lore',
+        },
+        () => {
+          ls.read = true;
+          this.lorePopup = { title: ls.title, text: ls.text };
+          this.lorePopupTimer = 6.5;
+          if (ls.noisy) {
+            horrorAudio.playLockedRattle();
+            this.alertAndrey(ls.pos.x, ls.pos.z, 'heard');
+          } else {
+            horrorAudio.playPickup();
+          }
+        }
+      );
+    }
+
     // Old CRT TV distraction
     consider(
       this.world.tvInteractCenter,
@@ -838,7 +1149,7 @@ export class MoscowEscape3DEngine {
           this.tvTimer = 14;
           horrorAudio.playTvStatic();
           this.alertAndrey(this.world.tvInteractCenter.x, this.world.tvInteractCenter.z, 'tv');
-          this.showBanner('ТВ включён — Андрей идёт на шум!');
+          this.showBanner('ТВ включён — Андрей идёт смотреть «Поле Чудес»!');
         }
       }
     );
@@ -860,7 +1171,13 @@ export class MoscowEscape3DEngine {
     p.collected = true;
     p.mesh.visible = false;
     horrorAudio.playPickup();
-    this.showBanner(`Найдено: ${p.name}`);
+    if (p.id === 'coatReceipt') {
+      this.showBanner('Найден чек на 1 990 ₽! Подойди к Андрею — можно его затроллить!');
+    } else if (p.id === 'shawarma') {
+      this.showBanner('Найдена тёплая шаурма! Подойди к Андрею — можно договориться!');
+    } else {
+      this.showBanner(`Найдено: ${p.name}`);
+    }
   }
 
   private interactDoor(d: DoorEntity): void {
@@ -1215,14 +1532,15 @@ export class MoscowEscape3DEngine {
 
   private handleCaught(): void {
     horrorAudio.playCaughtScare();
+    this.caughtNumber = (Math.min(3, Math.max(1, this.day)) as 1 | 2 | 3);
+    this.caughtDuration = this.caughtNumber === 1 ? 3.4 : this.caughtNumber === 2 ? 4.4 : 5.6;
     this.caughtFlash = true;
     this.caughtElapsed = 0;
     this.caughtStage = 1;
     this.caughtBlackout = 0;
-    this.caughtImpactFlash = 0.5;
-    this.caughtNextShakeSfx = 0.52;
-    this.caughtPlayedSlap = false;
-    this.caughtPlayedThud = false;
+    this.caughtImpactFlash = this.caughtNumber === 3 ? 0.72 : 0.45;
+    this.caughtNextShakeSfx = 0.45;
+    this.caughtCueFlags.clear();
     this.caughtSnapTimer = 0;
 
     // Pick a wall-free direction from Andrey toward the player for clean cutscene framing
@@ -1231,14 +1549,13 @@ export class MoscowEscape3DEngine {
     const len = Math.hypot(dx, dz) || 1;
     dx /= len;
     dz /= len;
-    // If player is pinned tightly against a wall behind them, pivot toward nearest open room direction
-    if (this.collidesAt(this.ax + dx * 1.35, this.az + dz * 1.35, 0.25)) {
+    if (this.collidesAt(this.ax + dx * 1.45, this.az + dz * 1.45, 0.25)) {
       const candidates = [
         [0, 1], [0, -1], [1, 0], [-1, 0],
         [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7],
       ];
       for (const [cx, cz] of candidates) {
-        if (!this.collidesAt(this.ax + cx * 1.4, this.az + cz * 1.4, 0.25)) {
+        if (!this.collidesAt(this.ax + cx * 1.5, this.az + cz * 1.5, 0.25)) {
           dx = cx;
           dz = cz;
           break;
@@ -1253,11 +1570,14 @@ export class MoscowEscape3DEngine {
     if (!this.caughtFinal) {
       this.day += 1;
     }
-    this.showAndreyLine(
-      this.caughtFinal
-        ? 'Всё. Третий раз. Никуда ты больше не пойдёшь!'
-        : pick(ANDREY_LINES_CAUGHT)
-    );
+
+    const line =
+      this.caughtNumber === 1
+        ? 'Попался. В первый раз просто верну тебя в спальню — сиди тихо.'
+        : this.caughtNumber === 2
+          ? 'Ты ещё и не понимаешь?! Второй раз — уже по-взрослому!'
+          : 'Всё. Третий раз. ИЗ ТЕКСТИЛЬЩИКОВ ТЫ БОЛЬШЕ НЕ ВЫЙДЕШЬ.';
+    this.showAndreyLine(line);
     this.phase = 'DAY_CAUGHT';
     this.emitSnapshot();
   }
@@ -1286,7 +1606,11 @@ export class MoscowEscape3DEngine {
       name: p.name,
       shortName: p.shortName,
       collected: p.collected,
+      secret: p.id === 'coatReceipt' || p.id === 'shawarma',
     }));
+
+    const notes = this.world.loreSpots.filter((l) => l.isNote);
+    const notesFound = notes.filter((l) => l.read).length;
 
     this.cb.onSnapshot({
       phase: this.phase,
@@ -1305,12 +1629,18 @@ export class MoscowEscape3DEngine {
       elapsedSec: Math.floor(this.runElapsed),
       objectiveText: this.getObjectiveText(),
       statusBanner: this.statusBanner,
+      lorePopup: this.lorePopup,
+      notesFound,
+      notesTotal: notes.length,
       andreyLine: this.andreyLine,
       caughtFlash: this.caughtFlash,
       caughtStage: this.caughtStage,
+      caughtNumber: this.caughtNumber,
       caughtBlackout: this.caughtBlackout,
       caughtImpactFlash: this.caughtImpactFlash,
       caughtFinal: this.caughtFinal,
+      endingId: this.endingId,
+      unlockedEndings: this.unlockedEndings,
       soundEnabled: this.soundEnabled,
     });
   }

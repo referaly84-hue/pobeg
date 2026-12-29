@@ -372,74 +372,209 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
       }
       headGroup.rotation.x = chasing ? 0.06 : Math.sin(time * 1.4) * 0.03;
     },
-    updateCaughtPose(t: number, day: number) {
-      // Dramatic 3-stage Granny-style 3D catch sequence (0..3.6s)
-      const intensity = day === 3 ? 1.25 : 1 + (day - 1) * 0.12;
-      if (t < 0.48) {
-        // Stage 1: Lunge forward & grab player by the collar with BOTH hands!
-        const p = Math.min(1, t / 0.35);
+    updateCaughtPose(t: number, catchNumber: number) {
+      // 3 completely different, progressively harsher cutscenes!
+      if (catchNumber <= 1) {
+        // ===== SCENE 1: «Предупреждение за воротник» (0..3.4s) =====
+        if (t < 0.48) {
+          const p = Math.min(1, t / 0.34);
+          const ease = 1 - Math.pow(1 - p, 3);
+          leftArm.rotation.set(-1.38 * ease, 0, 0.28 * ease);
+          rightArm.rotation.set(-1.38 * ease, 0, -0.28 * ease);
+          headGroup.rotation.set(-0.08 * ease, 0, 0);
+          coatSkirt.rotation.set(-0.08 * ease, 0, 0);
+          priceTag.rotation.z = Math.sin(t * 22) * 0.35;
+        } else if (t < 1.38) {
+          const st = t - 0.48;
+          const shake = Math.sin(st * 19);
+          leftArm.rotation.set(-1.42 + shake * 0.16, 0, 0.28 + shake * 0.1);
+          rightArm.rotation.set(-1.42 - shake * 0.16, 0, -0.28 + shake * 0.1);
+          headGroup.rotation.set(0.06, Math.sin(st * 14) * 0.2, Math.sin(st * 16) * 0.08);
+          coatSkirt.rotation.set(0, 0, shake * 0.06);
+          priceTag.rotation.z = shake * 0.42;
+          leftLeg.rotation.x = 0.14;
+          rightLeg.rotation.x = -0.1;
+        } else if (t < 1.82) {
+          const p = Math.min(1, (t - 1.38) / 0.4);
+          leftArm.rotation.set(-1.32, 0, 0.24);
+          rightArm.rotation.set(-1.4 - p * 0.16, 0, 0.25 + p * 0.95);
+          headGroup.rotation.set(-0.04, 0.22 * p, 0);
+          coatSkirt.rotation.set(0, 0.18 * p, 0);
+        } else if (t < 2.16) {
+          const p = Math.min(1, (t - 1.82) / 0.16);
+          const snap = 1 - Math.pow(1 - p, 4);
+          leftArm.rotation.set(-1.28 + snap * 0.72, 0, 0.2);
+          rightArm.rotation.set(-1.56 + snap * 0.14, 0, 1.2 - snap * 2.0);
+          headGroup.rotation.set(0.12, 0.22 - snap * 0.44, 0);
+          coatSkirt.rotation.set(0, 0.18 - snap * 0.36, 0);
+          priceTag.rotation.z = Math.sin((t - 1.82) * 32) * 0.55;
+        } else {
+          const ft = t - 2.16;
+          leftArm.rotation.x = THREE.MathUtils.damp(leftArm.rotation.x, -0.18, 6, 0.016);
+          rightArm.rotation.x = THREE.MathUtils.damp(rightArm.rotation.x, -0.18, 6, 0.016);
+          leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, 0.08, 6, 0.016);
+          rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, -0.08, 6, 0.016);
+          coatSkirt.rotation.set(0, THREE.MathUtils.damp(coatSkirt.rotation.y, 0, 5, 0.016), 0);
+          headGroup.rotation.set(0.38, Math.sin(ft * 2.0) * 0.14, 0);
+          leftLeg.rotation.x = 0;
+          rightLeg.rotation.x = 0;
+        }
+        return;
+      }
+
+      if (catchNumber === 2) {
+        // ===== SCENE 2: «Жёсткий допрос и двойной удар» (0..4.4s) =====
+        if (t < 0.42) {
+          // Aggressive upward collar lift!
+          const p = Math.min(1, t / 0.3);
+          const ease = 1 - Math.pow(1 - p, 3);
+          leftArm.rotation.set(-1.82 * ease, 0, 0.22 * ease);
+          rightArm.rotation.set(-1.82 * ease, 0, -0.22 * ease);
+          headGroup.rotation.set(0.08 * ease, 0, 0);
+          coatSkirt.rotation.x = -0.14 * ease;
+          priceTag.rotation.z = Math.sin(t * 28) * 0.48;
+        } else if (t < 1.18) {
+          // Lift-and-slam vertical shake!
+          const st = t - 0.42;
+          const lift = Math.sin(st * 24);
+          leftArm.rotation.set(-1.75 + lift * 0.3, 0, 0.26);
+          rightArm.rotation.set(-1.75 + lift * 0.3, 0, -0.26);
+          headGroup.rotation.set(0.14, Math.sin(st * 18) * 0.25, lift * 0.12);
+          coatSkirt.rotation.set(-0.1, 0, lift * 0.08);
+          priceTag.rotation.z = lift * 0.6;
+          leftLeg.rotation.x = 0.22;
+          rightLeg.rotation.x = -0.14;
+        } else if (t < 1.56) {
+          // Windup LEFT hook!
+          const p = Math.min(1, (t - 1.18) / 0.32);
+          rightArm.rotation.set(-1.45, 0, -0.22);
+          leftArm.rotation.set(-1.52, 0, -0.35 - p * 1.05);
+          headGroup.rotation.set(0, -0.28 * p, 0);
+          coatSkirt.rotation.set(0, -0.24 * p, 0);
+        } else if (t < 1.92) {
+          // HIT #1: LEFT HOOK whipping across lens!
+          const p = Math.min(1, (t - 1.56) / 0.14);
+          const snap = 1 - Math.pow(1 - p, 4);
+          leftArm.rotation.set(-1.52 + snap * 0.18, 0, -1.4 + snap * 2.25);
+          rightArm.rotation.set(-1.38, 0, -0.18);
+          headGroup.rotation.set(0.12, -0.28 + snap * 0.56, 0);
+          coatSkirt.rotation.set(0, -0.24 + snap * 0.48, 0);
+          priceTag.rotation.z = -0.62;
+        } else if (t < 2.42) {
+          // Windup HEAVY RIGHT cross!
+          const p = Math.min(1, (t - 1.92) / 0.38);
+          leftArm.rotation.set(-1.32, 0, 0.26);
+          rightArm.rotation.set(-1.55 - p * 0.18, 0, 0.32 + p * 1.12);
+          headGroup.rotation.set(-0.08, 0.32 * p, 0.08 * p);
+          coatSkirt.rotation.set(0, 0.26 * p, 0);
+        } else if (t < 2.78) {
+          // HIT #2: Brutal RIGHT knockout swing!
+          const p = Math.min(1, (t - 2.42) / 0.15);
+          const snap = 1 - Math.pow(1 - p, 4);
+          rightArm.rotation.set(-1.7 + snap * 0.25, 0, 1.44 - snap * 2.38);
+          leftArm.rotation.set(-1.2 + snap * 0.72, 0, 0.15);
+          headGroup.rotation.set(0.18, 0.32 - snap * 0.62, -0.06);
+          coatSkirt.rotation.set(0, 0.26 - snap * 0.52, 0);
+          priceTag.rotation.z = 0.7;
+        } else {
+          // Crouching/leaning menacingly right OVER the player!
+          const ft = t - 2.78;
+          leftArm.rotation.set(-0.65, 0, 0.25);
+          rightArm.rotation.set(-0.65, 0, -0.25);
+          coatSkirt.rotation.set(-0.22, THREE.MathUtils.damp(coatSkirt.rotation.y, 0, 5, 0.016), 0);
+          headGroup.rotation.set(0.55, Math.sin(ft * 3.0) * 0.18, Math.sin(ft * 2.2) * 0.08);
+          leftLeg.rotation.x = 0.12;
+          rightLeg.rotation.x = -0.18;
+          priceTag.rotation.z = Math.sin(ft * 7) * 0.25;
+        }
+        return;
+      }
+
+      // ===== SCENE 3 (FINALE): «Безжалостный разнос и нокаут» (0..5.6s) =====
+      if (t < 0.38) {
+        // Sudden lunge straight into lens
+        const p = Math.min(1, t / 0.24);
         const ease = 1 - Math.pow(1 - p, 3);
-        leftArm.rotation.x = -1.42 * ease;
-        rightArm.rotation.x = -1.42 * ease;
-        leftArm.rotation.z = 0.28 * ease;
-        rightArm.rotation.z = -0.28 * ease;
-        headGroup.rotation.x = -0.1 * ease;
-        headGroup.rotation.y = 0;
-        headGroup.rotation.z = 0;
-        coatSkirt.rotation.x = -0.1 * ease;
-        priceTag.rotation.z = Math.sin(t * 26) * 0.42;
-      } else if (t < 1.55) {
-        // Stage 2: Violently shake player side-to-side & stern head shake!
-        const st = t - 0.48;
-        const shake = Math.sin(st * (22 * intensity));
-        leftArm.rotation.x = -1.48 + shake * 0.22;
-        rightArm.rotation.x = -1.48 - shake * 0.22;
-        leftArm.rotation.z = 0.3 + shake * 0.14;
-        rightArm.rotation.z = -0.3 + shake * 0.14;
-        headGroup.rotation.y = Math.sin(st * 16) * 0.22;
-        headGroup.rotation.z = Math.sin(st * 19) * 0.12;
-        headGroup.rotation.x = 0.08 + Math.abs(shake) * 0.08;
-        coatSkirt.rotation.z = shake * 0.09;
-        priceTag.rotation.z = shake * 0.55;
-        leftLeg.rotation.x = 0.18;
-        rightLeg.rotation.x = -0.12;
-      } else if (t < 2.02) {
-        // Stage 3a: Dramatic windup — right arm pulled wide OUT to his right (+X), left holds player still!
-        const p = Math.min(1, (t - 1.55) / 0.42);
-        leftArm.rotation.x = -1.38;
-        leftArm.rotation.z = 0.26;
-        rightArm.rotation.x = -1.45 - p * 0.18;
-        rightArm.rotation.z = 0.35 + p * 0.98;
-        headGroup.rotation.y = 0.26 * p;
-        headGroup.rotation.x = -0.04;
-        coatSkirt.rotation.y = 0.22 * p;
-        priceTag.rotation.z = 0.35 * p;
-      } else if (t < 2.38) {
-        // Stage 3b: MASSIVE cross-screen strike/shove right into the camera!
-        const p = Math.min(1, (t - 2.02) / 0.16);
+        leftArm.rotation.set(-1.65 * ease, 0, 0.36 * ease);
+        rightArm.rotation.set(-1.65 * ease, 0, -0.36 * ease);
+        headGroup.rotation.set(-0.14 * ease, 0, 0);
+        coatSkirt.rotation.x = -0.18 * ease;
+        priceTag.rotation.z = Math.sin(t * 36) * 0.68;
+      } else if (t < 1.12) {
+        // Furious rapid shake
+        const st = t - 0.38;
+        const s = Math.sin(st * 30);
+        leftArm.rotation.set(-1.68 + s * 0.28, 0, 0.32 + s * 0.18);
+        rightArm.rotation.set(-1.68 - s * 0.28, 0, -0.32 + s * 0.18);
+        headGroup.rotation.set(0.1, s * 0.28, s * 0.16);
+        coatSkirt.rotation.set(-0.12, 0, s * 0.12);
+        priceTag.rotation.z = s * 0.85;
+        leftLeg.rotation.x = 0.26;
+        rightLeg.rotation.x = -0.22;
+      } else if (t < 1.48) {
+        // Windup RIGHT #1
+        const p = Math.min(1, (t - 1.12) / 0.3);
+        rightArm.rotation.set(-1.55, 0, 0.35 + p * 1.1);
+        leftArm.rotation.set(-1.35, 0, 0.25);
+        headGroup.rotation.set(0, 0.28 * p, 0);
+        coatSkirt.rotation.set(0, 0.28 * p, 0);
+      } else if (t < 1.76) {
+        // COMBO HIT #1: RIGHT whip!
+        const p = Math.min(1, (t - 1.48) / 0.12);
         const snap = 1 - Math.pow(1 - p, 4);
-        leftArm.rotation.x = -1.32 + snap * 0.78;
-        rightArm.rotation.x = -1.62 + snap * 0.12;
-        rightArm.rotation.z = 1.33 - snap * 2.18;
-        headGroup.rotation.y = 0.26 - snap * 0.52;
-        headGroup.rotation.x = 0.14;
-        coatSkirt.rotation.y = 0.22 - snap * 0.42;
-        priceTag.rotation.z = Math.sin((t - 2.02) * 35) * 0.65;
+        rightArm.rotation.set(-1.6, 0, 1.45 - snap * 2.45);
+        headGroup.rotation.set(0.14, 0.28 - snap * 0.58, 0);
+        coatSkirt.rotation.set(0, 0.28 - snap * 0.55, 0);
+      } else if (t < 2.1) {
+        // Windup LEFT #2
+        const p = Math.min(1, (t - 1.76) / 0.28);
+        leftArm.rotation.set(-1.58, 0, -0.32 - p * 1.12);
+        rightArm.rotation.set(-1.32, 0, -0.22);
+        headGroup.rotation.set(0, -0.3 * p, 0);
+        coatSkirt.rotation.set(0, -0.28 * p, 0);
+      } else if (t < 2.38) {
+        // COMBO HIT #2: LEFT whip!
+        const p = Math.min(1, (t - 2.1) / 0.12);
+        const snap = 1 - Math.pow(1 - p, 4);
+        leftArm.rotation.set(-1.6, 0, -1.44 + snap * 2.42);
+        headGroup.rotation.set(0.16, -0.3 + snap * 0.62, 0);
+        coatSkirt.rotation.set(0, -0.28 + snap * 0.56, 0);
+      } else if (t < 2.98) {
+        // HUGE DOUBLE-HANDED OVERHEAD WINDUP!
+        const p = Math.min(1, (t - 2.38) / 0.5);
+        leftArm.rotation.set(-1.6 - p * 1.3, 0, 0.22 - p * 0.1);
+        rightArm.rotation.set(-1.6 - p * 1.3, 0, -0.22 + p * 0.1);
+        headGroup.rotation.set(-0.22 * p, 0, 0);
+        coatSkirt.rotation.set(0.1 * p, 0, 0);
+        priceTag.rotation.z = Math.sin(t * 16) * 0.22;
+      } else if (t < 3.36) {
+        // COMBO HIT #3: MASSIVE DOUBLE-HANDED SLAM STRAIGHT DOWN!
+        const p = Math.min(1, (t - 2.98) / 0.14);
+        const snap = 1 - Math.pow(1 - p, 4);
+        leftArm.rotation.set(-2.9 + snap * 2.2, 0, 0.16);
+        rightArm.rotation.set(-2.9 + snap * 2.2, 0, -0.16);
+        headGroup.rotation.set(-0.22 + snap * 0.68, 0, 0);
+        coatSkirt.rotation.set(0.1 - snap * 0.42, 0, 0);
+        priceTag.rotation.z = Math.sin(t * 42) * 0.85;
+      } else if (t < 4.75) {
+        // Looming ominously over upside-down player on floor!
+        const ft = t - 3.36;
+        leftArm.rotation.set(-0.48, 0, 0.22);
+        rightArm.rotation.set(-0.48, 0, -0.22);
+        headGroup.rotation.set(0.56, Math.sin(ft * 2.8) * 0.22, Math.sin(ft * 2.2) * 0.1);
+        coatSkirt.rotation.set(-0.2, 0, 0);
+        leftLeg.rotation.x = 0.08;
+        rightLeg.rotation.x = -0.08;
+        priceTag.rotation.z = Math.sin(ft * 6) * 0.22;
       } else {
-        // Stage 3c: Menacing loom looking straight DOWN at the fallen player on the floor!
-        const ft = t - 2.38;
-        leftArm.rotation.x = THREE.MathUtils.damp(leftArm.rotation.x, -0.22, 6, 0.016);
-        rightArm.rotation.x = THREE.MathUtils.damp(rightArm.rotation.x, -0.22, 6, 0.016);
-        leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, 0.12, 6, 0.016);
-        rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, -0.12, 6, 0.016);
-        coatSkirt.rotation.y = THREE.MathUtils.damp(coatSkirt.rotation.y, 0, 5, 0.016);
-        coatSkirt.rotation.z = 0;
-        headGroup.rotation.x = 0.44; // Looking down menacingly at player on floor!
-        headGroup.rotation.y = Math.sin(ft * 2.2) * 0.16;
-        headGroup.rotation.z = Math.sin(ft * 1.7) * 0.05;
-        priceTag.rotation.z = Math.sin(ft * 4.5) * 0.12;
-        leftLeg.rotation.x = 0;
-        rightLeg.rotation.x = 0;
+        // FINAL TERRIFYING REACH: BOTH HANDS GRAB STRAIGHT INTO THE CAMERA LENS!
+        const p = Math.min(1, (t - 4.75) / 0.48);
+        const snap = 1 - Math.pow(1 - p, 3);
+        leftArm.rotation.set(-0.48 - snap * 1.15, 0, 0.22 + snap * 0.18);
+        rightArm.rotation.set(-0.48 - snap * 1.15, 0, -0.22 - snap * 0.18);
+        headGroup.rotation.set(0.56 + snap * 0.18, 0, 0);
+        coatSkirt.rotation.set(-0.2 - snap * 0.22, 0, 0);
+        priceTag.rotation.z = Math.sin(t * 32) * 0.52;
       }
     },
   };

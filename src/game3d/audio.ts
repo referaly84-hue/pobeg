@@ -192,6 +192,38 @@ class HorrorAudioEngine {
     this.tone(130, 38, 0.22, 'triangle', 0.14, 0.01);
   }
 
+  playHeavyPunch(): void {
+    this.tone(240, 38, 0.24, 'sawtooth', 0.2, 0);
+    this.tone(120, 28, 0.28, 'square', 0.16, 0.01);
+    this.tone(64, 24, 0.32, 'sine', 0.24, 0);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([160, 40, 120]);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  playKnockoutBoom(): void {
+    // Deep sub-bass slam + subtle eerie ear-ringing sine for Day 3 finale!
+    this.tone(86, 22, 0.72, 'sine', 0.28, 0);
+    this.tone(145, 34, 0.45, 'sawtooth', 0.16, 0);
+    this.tone(1980, 1820, 1.45, 'sine', 0.025, 0.12);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([280, 60, 260, 60, 340]);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  playFinalReach(): void {
+    this.tone(310, 64, 0.42, 'sawtooth', 0.18, 0);
+    this.tone(160, 40, 0.5, 'square', 0.14, 0.03);
+  }
+
   playVictory(): void {
     this.tone(392, 392, 0.18, 'triangle', 0.08, 0);
     this.tone(494, 494, 0.18, 'triangle', 0.08, 0.16);

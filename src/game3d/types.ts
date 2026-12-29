@@ -6,7 +6,52 @@ export type GamePhase =
   | 'VICTORY'
   | 'GAME_OVER';
 
-export type ItemId = 'aptKey' | 'cutters' | 'intercomChip';
+export type ItemId = 'aptKey' | 'cutters' | 'intercomChip' | 'coatReceipt' | 'shawarma';
+
+export type EndingId = 'metro' | 'receipt' | 'shawarma' | 'caught';
+
+export interface EndingInfo {
+  id: EndingId;
+  badge: string;
+  title: string;
+  story: string;
+  accent: 'purple' | 'amber' | 'emerald' | 'red';
+}
+
+export const ENDINGS_META: Record<EndingId, EndingInfo> = {
+  metro: {
+    id: 'metro',
+    badge: 'Концовка 1 · Обычная',
+    title: 'Беглец до метро',
+    story:
+      'Ты ворвался в вагон «Текстильщиков» ровно перед закрытием дверей. Андрей остался махать на перроне в своём твидовом пальто с биркой.',
+    accent: 'purple',
+  },
+  receipt: {
+    id: 'receipt',
+    badge: 'Концовка 2 · Троллинг',
+    title: 'Тайна чёрной бирки',
+    story:
+      'Ты ткнул Андрею чеком на 1 990 ₽ по акции «Стиль Люблино». Он покраснел сильнее своего галстука, сам открыл все двери и побежал прятать ценник.',
+    accent: 'amber',
+  },
+  shawarma: {
+    id: 'shawarma',
+    badge: 'Концовка 3 · Секретная добрая',
+    title: 'Перемирие через шаурму',
+    story:
+      'Тёплая шаурма у метро растопила сердце Андрея. «Ладно, брат, свободен. Бирку я правда завтра сниму… наверное.»',
+    accent: 'emerald',
+  },
+  caught: {
+    id: 'caught',
+    badge: 'Концовка 4 · Плохая',
+    title: 'Почётный гость кв. 47',
+    story:
+      'Андрей победил. Теперь ты официально живёшь в Текстильщиках, пьёшь чай без сахара и каждые 20 минут говоришь, что пальто — «чисто имба».',
+    accent: 'red',
+  },
+};
 
 export type AndreyState = 'PATROL' | 'INVESTIGATE' | 'CHASE' | 'SEARCH';
 
@@ -15,13 +60,14 @@ export interface InventoryItem {
   name: string;
   shortName: string;
   collected: boolean;
+  secret?: boolean;
 }
 
 export interface InteractPrompt {
   id: string;
   label: string;
   subLabel?: string;
-  actionType: 'pickup' | 'door' | 'hide' | 'tv' | 'exit';
+  actionType: 'pickup' | 'door' | 'hide' | 'tv' | 'exit' | 'lore' | 'special';
 }
 
 export interface Game3DSnapshot {
@@ -45,34 +91,46 @@ export interface Game3DSnapshot {
   elapsedSec: number;
   objectiveText: string;
   statusBanner: string | null;
+  lorePopup: { title: string; text: string } | null;
+  notesFound: number;
+  notesTotal: number;
   andreyLine: string | null;
   caughtFlash: boolean;
-  caughtStage: 0 | 1 | 2 | 3; // 0 none, 1 grab, 2 shake/lecture, 3 throw/floor
-  caughtBlackout: number; // 0..1 eyelids closing
-  caughtImpactFlash: number; // 0..1 hit flash
+  caughtStage: 0 | 1 | 2 | 3;
+  caughtNumber: 1 | 2 | 3;
+  caughtBlackout: number;
+  caughtImpactFlash: number;
   caughtFinal: boolean;
+  endingId: EndingId | null;
+  unlockedEndings: EndingId[];
   soundEnabled: boolean;
 }
 
 export const ANDREY_LINES_PATROL: string[] = [
-  'Где ты тут спрятался...',
-  'Дверь я всё равно закрыл на цепочку.',
-  'Выходи, я просто поговорить хочу.',
-  'Из Текстилей так просто не уйдёшь.',
-  'Слышу, половицы скрипят...',
+  'Где ты тут спрятался... Чай остывает!',
+  'Бирку не снимаю — это лимитированный стиль!',
+  'Из Текстильщиков ещё никто без оценки пальто не уходил.',
+  'У меня в пальто три пуговицы — на все случаи жизни.',
+  'Кто опять сметану прямо из банки ел?',
+  'Слышу, половицы скрипят... Как моё терпение.',
+  'Да ладно, сейчас «Поле Чудес» включим и посидим.',
+  'Потерял чек... Надеюсь, ты его не видел.',
+  'Я тебе даже тапочки выдал! А ты бежать!',
 ];
 
 export const ANDREY_LINES_CHASE: string[] = [
-  'ВОТ ТЫ ГДЕ!',
-  'СТОЯТЬ!',
-  'КУДА ПОБЕЖАЛ?!',
-  'НЕ УЙДЁШЬ!',
+  'ПОХВАЛИ МОЙ ГАЛСТУК!',
+  'СТОЯТЬ, Я ЧАЙНИК ПОСТАВИЛ!',
+  'КУДА БЕЖИШЬ БЕЗ ШАРФА?!',
+  'ВОТ ТЫ ГДЕ, КРИТИК МОДЫ!',
+  'НЕ СМЕЙ ПРО БИРКУ ГОВОРИТЬ!',
 ];
 
 export const ANDREY_LINES_INVESTIGATE: string[] = [
-  'Кто телевизор включил?',
-  'Что там грохнуло?',
-  'Сейчас проверю...',
+  'Кто опять Рен-ТВ включил?',
+  'Эй! Ты холодильником хлопнул?!',
+  'Лифт снова сломался? Ему ж сорок лет...',
+  'Что там грохнуло? Только вазу не разбей!',
 ];
 
 export const ANDREY_LINES_CAUGHT: string[] = [
