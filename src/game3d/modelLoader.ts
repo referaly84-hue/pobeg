@@ -517,6 +517,266 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         // Graceful no-op fallback
       }
     );
+
+    // 11. Real VAZ-2114 (Lada Samara) GLB (1.77 MB, 42k QEM tris, stripped asphalt skirt!)
+    gltfLoader.load(
+      '/models/vaz_2114.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const car = gltf.scene;
+        tuneMeshShadowsAndAniso(car, true, ctx.maxAniso);
+        const holder = new THREE.Group();
+        holder.add(car);
+        groundAndScale(car, 4.25);
+        // Parked cleanly outside courtyard fence on road toward Metro «Текстильщики»
+        holder.position.set(6.8, 0, 29.6);
+        // Local car length (4.24) lies along X axis -> rotate 90° to align with road/curb
+        holder.rotation.y = Math.PI * 0.5;
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+
+    // 12. Real Soviet Tall Residential Building FBX (1.1 MB + 175 KB 512px PBR textures)
+    {
+      const stWallColor = texLoader.load('/textures/soviet_tall/wall_color.jpg');
+      stWallColor.colorSpace = THREE.SRGBColorSpace;
+      stWallColor.anisotropy = ctx.maxAniso;
+      const stWallNorm = texLoader.load('/textures/soviet_tall/wall_normal.jpg');
+      stWallNorm.colorSpace = THREE.NoColorSpace;
+      const stWallRough = texLoader.load('/textures/soviet_tall/wall_rough.jpg');
+      stWallRough.colorSpace = THREE.NoColorSpace;
+
+      const stRoofColor = texLoader.load('/textures/soviet_tall/roof_color.jpg');
+      stRoofColor.colorSpace = THREE.SRGBColorSpace;
+      const stRoofNorm = texLoader.load('/textures/soviet_tall/roof_normal.jpg');
+      stRoofNorm.colorSpace = THREE.NoColorSpace;
+
+      const stWinColor = texLoader.load('/textures/soviet_tall/window_color.jpg');
+      stWinColor.colorSpace = THREE.SRGBColorSpace;
+      const stWinEmis = texLoader.load('/textures/soviet_tall/window_emissive.jpg');
+      stWinEmis.colorSpace = THREE.SRGBColorSpace;
+      const stWinRough = texLoader.load('/textures/soviet_tall/window_rough.jpg');
+      stWinRough.colorSpace = THREE.NoColorSpace;
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: stWallColor,
+        normalMap: stWallNorm,
+        roughnessMap: stWallRough,
+        roughness: 0.9,
+        metalness: 0.04,
+      });
+      const roofMat = new THREE.MeshStandardMaterial({
+        map: stRoofColor,
+        normalMap: stRoofNorm,
+        roughness: 0.92,
+        metalness: 0.05,
+      });
+      const winMat = new THREE.MeshStandardMaterial({
+        map: stWinColor,
+        emissiveMap: stWinEmis,
+        emissive: 0xffd28e,
+        emissiveIntensity: 0.85,
+        roughnessMap: stWinRough,
+        roughness: 0.25,
+        metalness: 0.2,
+      });
+
+      const stManager = new THREE.LoadingManager();
+      const emptyDataTex = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+      stManager.setURLModifier((url) => {
+        if (/\.(png|jpg|jpeg|tga|bmp)$/i.test(url) && !url.startsWith('/textures/')) {
+          return emptyDataTex;
+        }
+        return url;
+      });
+      const stLoader = new FBXLoader(stManager);
+      stLoader.load(
+        '/models/soviet_tall.fbx',
+        (bld) => {
+          if (ctx.disposed()) {
+            disposeObject(bld);
+            return;
+          }
+          bld.traverse((ch) => {
+            if (!(ch instanceof THREE.Mesh)) return;
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            const mapped = mats.map((m) => {
+              const nm = (m?.name ?? ch.name).toLowerCase();
+              if (nm.includes('window') || nm.includes('glass')) return winMat;
+              if (nm.includes('roof')) return roofMat;
+              return wallMat;
+            });
+            ch.material = Array.isArray(ch.material) ? mapped : mapped[0];
+            ch.castShadow = false;
+            ch.receiveShadow = true;
+          });
+          const towers: Array<{ x: number; z: number; rotY: number; scale: number }> = [
+            { x: -48, z: 48, rotY: 0.24, scale: 38 },
+            { x: 48, z: 48, rotY: -0.24, scale: 38 },
+          ];
+          for (const t of towers) {
+            const clone = bld.clone(true);
+            const holder = new THREE.Group();
+            holder.add(clone);
+            groundAndScale(clone, t.scale);
+            holder.position.set(t.x, -0.05, t.z);
+            holder.rotation.y = t.rotY;
+            register(holder);
+          }
+        },
+        undefined,
+        () => {
+          // Graceful no-op fallback
+        }
+      );
+    }
+
+    // 13. Optimized Baked Soviet Khrushchevka Room GLB (3.24 MB, 75k tris — giant Plane card hidden!)
+    gltfLoader.load(
+      '/models/khrushchevka.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const root = gltf.scene;
+        tuneMeshShadowsAndAniso(root, false, ctx.maxAniso);
+        root.traverse((ch) => {
+          if (ch instanceof THREE.Mesh) {
+            const n = ch.name.toLowerCase();
+            if (n.includes('courtyard_card') || n === 'plane') {
+              ch.visible = false;
+            }
+            if (n.includes('glass')) {
+              const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+              for (const m of mats) {
+                if (!m) continue;
+                m.transparent = true;
+                m.depthWrite = false;
+              }
+            }
+          }
+        });
+        const holder = new THREE.Group();
+        holder.add(root);
+        groundAndScale(root, 6.2);
+        // Positioned across the street beyond the west gate so players can inspect it from the avenue
+        holder.position.set(-16.5, 0.02, 34.5);
+        holder.rotation.y = Math.PI * 0.85;
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+
+    // 14. Soviet Interior Props from model4/ (161 KB total — clean PBR materials, zero .tga 404s!)
+    {
+      const emptyDataTex = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+      const m4Manager = new THREE.LoadingManager();
+      m4Manager.setURLModifier((url) => {
+        if (/\.tga$/i.test(url)) return emptyDataTex;
+        return url;
+      });
+      const m4Loader = new FBXLoader(m4Manager);
+
+      const loadM4Prop = (
+        file: string,
+        mat: THREE.Material,
+        placements: Array<{ x: number; y: number; z: number; size: number; rotY: number; hangFromCeil?: boolean }>
+      ) => {
+        m4Loader.load(
+          `/models/model4/${file}`,
+          (obj) => {
+            if (ctx.disposed()) {
+              disposeObject(obj);
+              return;
+            }
+            obj.traverse((ch) => {
+              if (ch instanceof THREE.Mesh) {
+                ch.material = mat;
+                ch.castShadow = false;
+                ch.receiveShadow = true;
+              }
+            });
+            for (const p of placements) {
+              const inst = obj.clone(true);
+              const holder = new THREE.Group();
+              holder.add(inst);
+              const box = groundAndScale(inst, p.size);
+              if (p.hangFromCeil) {
+                inst.position.y -= box.max.y;
+              }
+              holder.position.set(p.x, p.y, p.z);
+              holder.rotation.y = p.rotY;
+              register(holder);
+            }
+          },
+          undefined,
+          () => {
+            // Graceful no-op fallback
+          }
+        );
+      };
+
+      // Vintage brass/glass chandelier mounted flush on hallway & neighbor apt ceilings (clear of living/bed chandeliers)
+      loadM4Prop(
+        'Chandelier01a.fbx',
+        new THREE.MeshStandardMaterial({
+          color: 0xd4a95a,
+          roughness: 0.34,
+          metalness: 0.72,
+          emissive: 0xffb85c,
+          emissiveIntensity: 0.18,
+        }),
+        [
+          { x: 2.1, y: 3.05, z: -3.5, size: 0.72, rotY: 0, hangFromCeil: true },
+          { x: -9.0, y: 3.05, z: 4.5, size: 0.68, rotY: 0.4, hangFromCeil: true },
+          { x: 9.0, y: 3.05, z: 4.5, size: 0.68, rotY: -0.3, hangFromCeil: true },
+        ]
+      );
+
+      // Brushed enamel kettle on кв. 47 gas stove burner (beside pot at -6.22, -3.95)
+      loadM4Prop(
+        'Kettle.fbx',
+        new THREE.MeshStandardMaterial({
+          color: 0xc8d1d9,
+          roughness: 0.28,
+          metalness: 0.78,
+        }),
+        [{ x: -6.22, y: 0.92, z: -4.25, size: 0.26, rotY: 0.8 }]
+      );
+
+      // Vintage Soviet radio on top of lower living room «Стенка» cabinet
+      loadM4Prop(
+        'Radio01.fbx',
+        new THREE.MeshStandardMaterial({
+          color: 0x5c3824,
+          roughness: 0.58,
+          metalness: 0.12,
+        }),
+        [{ x: 0.15, y: 0.88, z: -12.36, size: 0.32, rotY: 0.05 }]
+      );
+
+      // Classic Soviet rotary telephone on hallway shoe-rack console (between shoes at -2.55 and -1.85)
+      loadM4Prop(
+        'Telephone01.fbx',
+        new THREE.MeshStandardMaterial({
+          color: 0xd9cfb8,
+          roughness: 0.42,
+          metalness: 0.08,
+        }),
+        [{ x: 5.85, y: 0.76, z: -2.2, size: 0.24, rotY: -Math.PI * 0.5 }]
+      );
+    }
   }
 
   return () => {

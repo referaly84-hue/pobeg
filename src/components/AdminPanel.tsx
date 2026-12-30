@@ -80,7 +80,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
         <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
           <Shield className="h-3.5 w-3.5" />
-          <span>Админ-панель (F2)</span>
+          <span>Админ-панель</span>
         </div>
         <button
           type="button"

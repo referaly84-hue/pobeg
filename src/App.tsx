@@ -5,7 +5,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Shield,
   Smartphone,
   Trophy,
   Volume2,
@@ -109,10 +108,11 @@ export default function App() {
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
   const [rotateDismissed, setRotateDismissed] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const secretTapRef = useRef<{ count: number; lastTs: number }>({ count: 0, lastTs: 0 });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'F2') {
+      if (e.key === 'F9') {
         e.preventDefault();
         setAdminOpen((v) => !v);
       }
@@ -120,6 +120,20 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  const handleSecretHudTap = () => {
+    const now = performance.now();
+    if (now - secretTapRef.current.lastTs > 1500) {
+      secretTapRef.current = { count: 1, lastTs: now };
+    } else {
+      secretTapRef.current.count += 1;
+      secretTapRef.current.lastTs = now;
+    }
+    if (secretTapRef.current.count >= 5) {
+      secretTapRef.current = { count: 0, lastTs: 0 };
+      setAdminOpen((v) => !v);
+    }
+  };
 
   useEffect(() => {
     const checkOrientation = () => {
@@ -370,8 +384,11 @@ export default function App() {
             }}
           >
             <div className="flex items-start justify-between gap-2">
-              {/* Left: Day + Zone + Objective + Items */}
-              <div className="rounded-xl bg-[#141320]/80 border border-white/12 px-3 py-1.5 max-w-[70vw]">
+              {/* Left: Day + Zone + Objective + Items (secret 5-tap trigger, zero visual hint) */}
+              <div
+                onClick={handleSecretHudTap}
+                className="pointer-events-auto select-none rounded-xl bg-[#141320]/80 border border-white/12 px-3 py-1.5 max-w-[70vw]"
+              >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold text-white">
                   <span className="font-mono-num">День {snap.day}/{snap.maxDays}</span>
                   <span className="text-white/35" aria-hidden="true">·</span>
@@ -407,21 +424,8 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Right: Admin + Sound + Pause */}
+              {/* Right: Sound + Pause */}
               <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setAdminOpen((v) => !v)}
-                  aria-label="Админ-панель"
-                  className={`h-10 px-2.5 flex items-center gap-1 rounded-xl border text-xs font-bold cursor-pointer ${
-                    adminOpen || snap.admin.godMode || snap.admin.freezeAndrey || snap.admin.noclip
-                      ? 'bg-amber-400/22 border-amber-300/65 text-amber-200'
-                      : 'bg-[#141320]/82 border-white/12 text-white hover:bg-[#232036]'
-                  }`}
-                >
-                  <Shield className="h-4 w-4 shrink-0" />
-                  <span className="hidden sm:inline">Админ</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => engineRef.current?.toggleSound()}
