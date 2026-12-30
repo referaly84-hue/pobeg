@@ -155,9 +155,9 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           }
         });
         const placements: Array<{ x: number; z: number; rotY: number; scale: number }> = [
-          { x: -34, z: 38, rotY: Math.PI * 0.12, scale: 30 },
-          { x: 34, z: 38, rotY: -Math.PI * 0.12, scale: 30 },
-          { x: 0, z: 54, rotY: Math.PI, scale: 34 },
+          { x: -64, z: 68, rotY: Math.PI * 0.14, scale: 34 },
+          { x: 64, z: 68, rotY: -Math.PI * 0.14, scale: 34 },
+          { x: 0, z: 88, rotY: Math.PI, scale: 38 },
         ];
         for (const p of placements) {
           const clone = obj.clone(true);
@@ -187,8 +187,10 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         tuneMeshShadowsAndAniso(proto, false, ctx.maxAniso);
 
         const spots: Array<{ x: number; z: number; rotY: number; size: number }> = [
-          { x: -31, z: 16, rotY: Math.PI / 2, size: 28 },
-          { x: 31, z: 16, rotY: -Math.PI / 2, size: 28 },
+          { x: -62, z: 18, rotY: Math.PI / 2, size: 32 },
+          { x: 62, z: 18, rotY: -Math.PI / 2, size: 32 },
+          // Across the north street directly visible through bedroom & living room windows!
+          { x: 0, z: -34, rotY: 0, size: 32 },
         ];
         for (const s of spots) {
           const inst = proto.clone(true);
@@ -337,9 +339,9 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           { name: 'milk', x: -8.92, y: 0.77, z: 3.38, size: 0.22, rotY: -0.5 },
           { name: 'tea', x: -9.72, y: 0.77, z: 3.42, size: 0.14, rotY: 0.3 },
           { name: 'cheese', x: -9.28, y: 0.77, z: 3.0, size: 0.14, rotY: 0.9 },
-          { name: 'buckwheat', x: -8.25, y: 0.96, z: 1.05, size: 0.2, rotY: -0.2 },
-          { name: 'apple', x: -8.52, y: 0.96, z: 1.14, size: 0.09, rotY: 0 },
-          { name: 'pear', x: -8.64, y: 0.96, z: 1.0, size: 0.1, rotY: 1.2 },
+          { name: 'buckwheat', x: -7.58, y: 0.96, z: 1.05, size: 0.2, rotY: -0.2 },
+          { name: 'apple', x: -7.82, y: 0.96, z: 1.14, size: 0.09, rotY: 0 },
+          { name: 'pear', x: -7.94, y: 0.96, z: 1.0, size: 0.1, rotY: 1.2 },
           // кв. 48 Sasha's gaming desk (y ≈ 0.77)
           { name: 'lemonade', x: 8.5, y: 0.77, z: 1.22, size: 0.24, rotY: -0.7 },
           { name: 'chocolate_1', x: 9.16, y: 0.77, z: 1.4, size: 0.14, rotY: 0.25 },
@@ -618,8 +620,8 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
             ch.receiveShadow = true;
           });
           const towers: Array<{ x: number; z: number; rotY: number; scale: number }> = [
-            { x: -48, z: 48, rotY: 0.24, scale: 38 },
-            { x: 48, z: 48, rotY: -0.24, scale: 38 },
+            { x: -72, z: 82, rotY: 0.24, scale: 42 },
+            { x: 72, z: 82, rotY: -0.24, scale: 42 },
           ];
           for (const t of towers) {
             const clone = bld.clone(true);
@@ -666,10 +668,10 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         });
         const holder = new THREE.Group();
         holder.add(root);
-        groundAndScale(root, 6.2);
-        // Positioned across the street beyond the west gate so players can inspect it from the avenue
-        holder.position.set(-16.5, 0.02, 34.5);
-        holder.rotation.y = Math.PI * 0.85;
+        groundAndScale(root, 5.2);
+        // Mounted directly inside enterable apt кв. 45 «Хрущёвка»!
+        holder.position.set(-17.3, 0.02, 4.5);
+        holder.rotation.y = Math.PI * 0.5;
         register(holder);
       },
       undefined,
@@ -741,10 +743,12 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           { x: 2.1, y: 3.05, z: -3.5, size: 0.72, rotY: 0, hangFromCeil: true },
           { x: -9.0, y: 3.05, z: 4.5, size: 0.68, rotY: 0.4, hangFromCeil: true },
           { x: 9.0, y: 3.05, z: 4.5, size: 0.68, rotY: -0.3, hangFromCeil: true },
+          { x: -10.75, y: 3.05, z: -3.5, size: 0.65, rotY: 0.2, hangFromCeil: true },
+          { x: 10.75, y: 3.05, z: -3.5, size: 0.65, rotY: -0.2, hangFromCeil: true },
         ]
       );
 
-      // Brushed enamel kettle on кв. 47 gas stove burner (beside pot at -6.22, -3.95)
+      // Brushed enamel kettle on кв. 47 gas stove burner & кв. 50 studio coffee table
       loadM4Prop(
         'Kettle.fbx',
         new THREE.MeshStandardMaterial({
@@ -752,10 +756,13 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           roughness: 0.28,
           metalness: 0.78,
         }),
-        [{ x: -6.22, y: 0.92, z: -4.25, size: 0.26, rotY: 0.8 }]
+        [
+          { x: -6.22, y: 0.92, z: -4.25, size: 0.26, rotY: 0.8 },
+          { x: 11.08, y: 0.53, z: -4.25, size: 0.24, rotY: -0.6 },
+        ]
       );
 
-      // Vintage Soviet radio on top of lower living room «Стенка» cabinet
+      // Vintage Soviet radio on living room «Стенка» cabinet & кв. 44 workshop bench
       loadM4Prop(
         'Radio01.fbx',
         new THREE.MeshStandardMaterial({
@@ -763,7 +770,10 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           roughness: 0.58,
           metalness: 0.12,
         }),
-        [{ x: 0.15, y: 0.88, z: -12.36, size: 0.32, rotY: 0.05 }]
+        [
+          { x: 0.15, y: 0.88, z: -12.36, size: 0.32, rotY: 0.05 },
+          { x: -13.52, y: 0.93, z: -4.65, size: 0.34, rotY: Math.PI * 0.5 },
+        ]
       );
 
       // Classic Soviet rotary telephone on hallway shoe-rack console (between shoes at -2.55 and -1.85)
@@ -777,6 +787,124 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         [{ x: 5.85, y: 0.76, z: -2.2, size: 0.24, rotY: -Math.PI * 0.5 }]
       );
     }
+
+    // 15. HERO COURTYARD: Capital Group Moscow residential complex (4.16 MB, 95k QEM tris, 5x1024px PBR JPEGs!)
+    gltfLoader.load(
+      '/models/capital_group.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const root = gltf.scene;
+        tuneMeshShadowsAndAniso(root, false, ctx.maxAniso);
+        root.traverse((ch) => {
+          if (ch instanceof THREE.Mesh) {
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            for (const m of mats) {
+              if (!m) continue;
+              // Double-sided photogrammetry courtyard facades prevent thin-wall holes from street angles
+              m.side = THREE.DoubleSide;
+            }
+          }
+        });
+        const holder = new THREE.Group();
+        holder.add(root);
+        // Scale whole complex to ~94m wide so its inner courtyard towers wrap dramatically around the exit avenue!
+        groundAndScale(root, 94);
+        // Slightly sink base ground plane so playable wet asphalt at y=0 stays flush; z=42 keeps fence/cars completely clear!
+        holder.position.set(0, -0.35, 42);
+        holder.rotation.y = Math.PI;
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+
+    // 16. Focused Gamer Boy GLB (1.15 MB, 30k QEM tris — sitting inside кв. 48 Sasha's retro gaming room!)
+    gltfLoader.load(
+      '/models/focused_gamer_boy.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const boy = gltf.scene;
+        tuneMeshShadowsAndAniso(boy, true, ctx.maxAniso);
+        const holder = new THREE.Group();
+        holder.add(boy);
+        groundAndScale(boy, 1.38);
+        // Seated right behind Sasha's gaming desk (9.1, 0.74, 1.25) facing north toward Tetris & snacks
+        holder.position.set(9.1, 0, 2.08);
+        holder.rotation.y = Math.PI;
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+
+    // 17. Porcelain WC-017 GLB (0.71 MB, 20k QEM tris — tucked cleanly along кв. 46 south wall!)
+    gltfLoader.load(
+      '/models/wc_017.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const wc = gltf.scene;
+        tuneMeshShadowsAndAniso(wc, false, ctx.maxAniso);
+        const holder = new THREE.Group();
+        holder.add(wc);
+        groundAndScale(wc, 0.82);
+        holder.position.set(-10.1, 0, 7.75);
+        holder.rotation.y = Math.PI;
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+
+    // 18. Real Modern Apartment Interior GLB (4.95 MB, 109k QEM tris — inside enterable apt кв. 49 «Евроремонт»!)
+    gltfLoader.load(
+      '/models/modern_apt.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const apt = gltf.scene;
+        tuneMeshShadowsAndAniso(apt, false, ctx.maxAniso);
+        apt.traverse((ch) => {
+          if (!(ch instanceof THREE.Mesh)) return;
+          const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+          for (const m of mats) {
+            if (!m) continue;
+            if (m.name.toLowerCase().includes('glass')) {
+              m.transparent = true;
+              m.depthWrite = false;
+              if ('opacity' in m && typeof m.opacity === 'number' && m.opacity > 0.5) {
+                m.opacity = 0.35;
+              }
+            }
+          }
+        });
+        const holder = new THREE.Group();
+        holder.add(apt);
+        groundAndScale(apt, 9.2);
+        holder.position.set(17.8, 0.01, 4.5);
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
   }
 
   return () => {

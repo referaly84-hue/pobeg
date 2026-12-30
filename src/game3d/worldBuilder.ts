@@ -214,7 +214,8 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     color: 0xd4cfc0,
     roughness: 0.96,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.42,
+    depthWrite: false,
   });
   const plantPotMat = new THREE.MeshStandardMaterial({ color: 0x7a3d27, roughness: 0.88 });
   const plantLeafMat = new THREE.MeshStandardMaterial({ color: 0x244d2a, roughness: 0.72 });
@@ -257,10 +258,18 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     roughness: 0.12,
     metalness: 0.25,
   });
+  const windowGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xaad0ff,
+    roughness: 0.08,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+  });
 
   // Evening Moscow sky dome (deep slate-indigo zenith -> moody sodium-vapor horizon glow!)
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(56, 24, 16),
+    new THREE.SphereGeometry(145, 24, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -422,22 +431,28 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     g.position.set(wx, 0, wz);
     g.rotation.y = rotY;
 
-    // Frame & mullions
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(width, 1.45, 0.06), glassGlowMat);
-    pane.position.set(0, 1.65, 0);
+    // Transparent real window glass + white wooden frame & mullions
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(width, 1.44, 0.03), windowGlassMat);
+    pane.position.set(0, 1.66, -0.06);
     g.add(pane);
-    const frameV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.48, 0.1), whiteEnamelMat);
-    frameV.position.set(0, 1.65, 0.02);
-    const frameH = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.07, 0.1), whiteEnamelMat);
-    frameH.position.set(0, 1.85, 0.02);
-    g.add(frameV, frameH);
+    const frameV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.48, 0.12), whiteEnamelMat);
+    frameV.position.set(0, 1.66, -0.05);
+    const frameH = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.07, 0.12), whiteEnamelMat);
+    frameH.position.set(0, 1.88, -0.05);
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, 0.07, 0.2), whiteEnamelMat);
+    frameTop.position.set(0, 2.38, -0.04);
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.5, 0.2), whiteEnamelMat);
+    frameL.position.set(-width / 2, 1.66, -0.04);
+    const frameR = frameL.clone();
+    frameR.position.x = width / 2;
+    g.add(frameV, frameH, frameTop, frameL, frameR);
 
     // Wide Soviet windowsill («подоконник»)
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(width + 0.36, 0.08, 0.32), whiteEnamelMat);
-    sill.position.set(0, 0.9, 0.1);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(width + 0.36, 0.08, 0.36), whiteEnamelMat);
+    sill.position.set(0, 0.9, 0.08);
     g.add(sill);
 
-    // Curtain rod + pleated drapes (vertical folds read far more realistic than flat slabs!)
+    // Curtain rod + pleated drapes parted wide so the outside view is clearly visible!
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, width + 0.8, 8), woodDarkMat);
     rod.rotation.z = Math.PI / 2;
     rod.position.set(0, 2.52, 0.18);
@@ -446,13 +461,14 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
       for (let f = 0; f < 3; f++) {
         const fold = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 2.28, 7), curtainMat);
         fold.scale.set(1.0, 1.0, 0.68);
-        fold.position.set(s * (width / 2 - 0.02 + f * 0.13), 1.38, 0.18 + (f % 2 === 0 ? 0.02 : -0.01));
+        fold.position.set(s * (width / 2 + 0.04 + f * 0.12), 1.38, 0.18 + (f % 2 === 0 ? 0.02 : -0.01));
         g.add(fold);
       }
+      // Sheer translucent tulle parted along the left/right edges so center view stays crisp
+      const tulleEdge = new THREE.Mesh(new THREE.BoxGeometry(width * 0.2, 1.55, 0.02), tulleMat);
+      tulleEdge.position.set(s * (width * 0.38), 1.68, 0.12);
+      g.add(tulleEdge);
     }
-    const tulle = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 1.55, 0.025), tulleMat);
-    tulle.position.set(0, 1.68, 0.13);
-    g.add(tulle);
 
     // Ribbed radiator underneath
     const rad = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, 0.56, 0.14), whiteEnamelMat);
@@ -627,10 +643,61 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   // Outer apartment walls + baseboards
   addBoxWall(-7, -6.5, WT, 13.2, wallPaperMat);
   addBoxWall(7, -6.5, WT, 13.2, wallPaperMat);
-  addBoxWall(0, -13, 14.2, WT, wallPaperMat);
+  // North apartment wall with REAL open window cutouts (Bedroom: x -5.4..-3.4, Living: x 2.25..4.35, y 0.94..2.38)
+  addBoxWall(-6.25, -13, 1.7, WT, wallPaperMat);                  // West pillar
+  addBoxWall(-4.4, -13, 2.0, WT, wallPaperMat, 0.94, 0);          // Below bedroom window
+  addBoxWall(-4.4, -13, 2.0, WT, wallPaperMat, WALL_H - 2.38, 2.38); // Above bedroom window
+  addBoxWall(-0.575, -13, 5.65, WT, wallPaperMat);                // Center wall between windows
+  addBoxWall(3.3, -13, 2.1, WT, wallPaperMat, 0.94, 0);           // Below living window
+  addBoxWall(3.3, -13, 2.1, WT, wallPaperMat, WALL_H - 2.38, 2.38); // Above living window
+  addBoxWall(5.725, -13, 2.75, WT, wallPaperMat);                 // East pillar
   addBaseboard(-6.85, -6.5, 0.06, 12.9);
   addBaseboard(6.85, -6.5, 0.06, 12.9);
   addBaseboard(0, -12.85, 13.9, 0.06);
+
+  // Real evening Moscow street vista visible straight through BOTH north apartment windows (z < -13)
+  const rearLampMat = new THREE.MeshBasicMaterial({ color: 0xffc66e });
+  for (const [rx, rz] of [[-7.2, -20.5], [0.0, -21.5], [7.5, -20.5]] as const) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.6, 6), metalMat);
+    pole.position.set(rx, 2.8, rz);
+    scene.add(pole);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), rearLampMat);
+    bulb.position.set(rx, 5.55, rz);
+    scene.add(bulb);
+    addGlowSprite(rx, 5.55, rz, 0xffaa44, 5.8, 0.62);
+  }
+  const rearSilhouetteMat = new THREE.MeshStandardMaterial({ color: 0x161a24, roughness: 0.94 });
+  const rearLitWinWarm = new THREE.MeshBasicMaterial({ color: 0xffd089 });
+  const rearLitWinCool = new THREE.MeshBasicMaterial({ color: 0x9ec4ff });
+  for (const [bx, bz, bw, bh] of [[-18, -36, 14, 19], [18, -35, 15, 22]] as const) {
+    const block = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 8), rearSilhouetteMat);
+    block.position.set(bx, bh / 2, bz);
+    scene.add(block);
+    // Warm/cool apartment windows scattered across the opposite Moscow facades
+    for (let fy = 2.6; fy < bh - 2.2; fy += 3.0) {
+      for (let wx = -bw / 2 + 2.0; wx <= bw / 2 - 2.0; wx += 3.1) {
+        const hash = Math.abs(Math.sin(bx * 0.7 + wx * 1.9 + fy * 3.1));
+        if (hash < 0.42) continue;
+        const win = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.15, 1.4),
+          hash > 0.78 ? rearLitWinCool : rearLitWinWarm
+        );
+        win.position.set(bx + wx, fy, bz + 4.05);
+        scene.add(win);
+      }
+    }
+  }
+  // Autumn birch silhouettes right outside the windows
+  const rearLeafMat = new THREE.MeshStandardMaterial({ color: 0x4f3618, roughness: 0.95 });
+  for (const [tx, tz] of [[-8.6, -16.8], [0.2, -17.6], [8.8, -16.5]] as const) {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 4.8, 7), new THREE.MeshStandardMaterial({ color: 0x8e8a80, roughness: 0.95 }));
+    trunk.position.set(tx, 2.4, tz);
+    scene.add(trunk);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.9, 1), rearLeafMat);
+    crown.scale.set(1.15, 0.95, 1.0);
+    crown.position.set(tx, 5.2, tz);
+    scene.add(crown);
+  }
 
   // South wall dividing Apartment & Stairwell (door gap x: 0.2..1.6)
   addBoxWall(-3.4, 0, 7.2, WT, wallPaperMat);
@@ -1099,8 +1166,20 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   n46Ceil.position.set(-9.0, WALL_H, 4.5);
   scene.add(n46Ceil);
 
-  addBoxWall(-12.5, 4.5, WT, 8.2, n46WallMat);
-  addBoxWall(-9.0, 0.5, 7.2, WT, n46WallMat);
+  // West wall of кв. 46 with doorway to кв. 45 (Хрущёвка, z: 4.4..5.8)
+  addBoxWall(-12.5, 2.45, WT, 3.9, n46WallMat);
+  addBoxWall(-12.5, 5.1, WT, 1.4, n46WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(-12.5, 7.15, WT, 2.7, n46WallMat);
+  addDoorTrim(-12.5, 5.1, 1.4, 'z');
+  addSwingDoor('door_apt45', 'Квартира 45 (Хрущёвка)', -12.5, 4.4, 1.4, 'z', -Math.PI * 0.56, woodDarkMat);
+
+  // North wall of кв. 46 with doorway to кв. 44 (Дядя Коля, x: -11.5..-10.1)
+  addBoxWall(-12.0, 0.5, 1.0, WT, n46WallMat);
+  addBoxWall(-10.8, 0.5, 1.4, WT, n46WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(-7.8, 0.5, 4.6, WT, n46WallMat);
+  addDoorTrim(-10.8, 0.5, 1.4, 'x');
+  addSwingDoor('door_apt44', 'Квартира 44 (Дядя Коля)', -11.5, 0.5, 1.4, 'x', -Math.PI * 0.56, metalDoorMat);
+
   addBoxWall(-9.0, 8.5, 7.2, WT, n46WallMat);
   addCeilingLamp(-9.0, 4.5, 0xffd28c, 22, 14, false, WALL_H, true);
 
@@ -1135,10 +1214,10 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   pryanik.position.set(-9.05, 0.79, 3.05);
   pryanik.rotation.y = -0.3;
   scene.add(pryanik);
-  // Sideboard holding the Intercom Chip!
-  addDecor(-9.0, 0.48, 1.05, 2.2, 0.96, 0.58, woodDarkMat, true);
-  addFramedArt(-12.35, 1.65, 3.4, 1.0, 0.76, Math.PI / 2, tex.painting);
-  addPottedPlant(-11.8, 0, 1.2, 1.15);
+  // Sideboard holding the Intercom Chip (shifted east to leave doorway to кв. 44 wide open!)
+  addDecor(-8.2, 0.48, 1.05, 2.0, 0.96, 0.58, woodDarkMat, true);
+  addFramedArt(-12.35, 1.65, 3.0, 1.0, 0.76, Math.PI / 2, tex.painting);
+  addPottedPlant(-11.8, 0, 7.85, 1.05);
   // Hiding wardrobe inside кв. 46
   const w46 = addDecor(-11.75, 1.08, 2.55, 0.85, 2.16, 1.4, woodDarkMat, true);
   hideSpots.push({
@@ -1170,22 +1249,34 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   n48Ceil.position.set(9.0, WALL_H, 4.5);
   scene.add(n48Ceil);
 
-  addBoxWall(12.5, 4.5, WT, 8.2, n48WallMat);
-  addBoxWall(9.0, 0.5, 7.2, WT, n48WallMat);
+  // East wall of кв. 48 with doorway to кв. 49 (Евроремонт GLB, z: 4.4..5.8)
+  addBoxWall(12.5, 2.45, WT, 3.9, n48WallMat);
+  addBoxWall(12.5, 5.1, WT, 1.4, n48WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(12.5, 7.15, WT, 2.7, n48WallMat);
+  addDoorTrim(12.5, 5.1, 1.4, 'z');
+  addSwingDoor('door_apt49', 'Квартира 49 (Евроремонт)', 12.5, 4.4, 1.4, 'z', Math.PI * 0.56, whiteEnamelMat);
+
+  // North wall of кв. 48 with doorway to кв. 50 (Студия соседа, x: 10.1..11.5)
+  addBoxWall(7.8, 0.5, 4.6, WT, n48WallMat);
+  addBoxWall(10.8, 0.5, 1.4, WT, n48WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(12.0, 0.5, 1.0, WT, n48WallMat);
+  addDoorTrim(10.8, 0.5, 1.4, 'x');
+  addSwingDoor('door_apt50', 'Квартира 50 (Студия)', 10.1, 0.5, 1.4, 'x', Math.PI * 0.56, woodLightMat);
+
   addBoxWall(9.0, 8.5, 7.2, WT, n48WallMat);
   addCeilingLamp(9.0, 4.5, 0xb8d4ff, 22, 14, false, WALL_H, true);
 
-  // Orange 90s sofa + cool gamer posters + giant retro Tetris & Doshirak!
+  // Orange 90s sofa (shifted south to z=7.1 so doorway to кв. 49 is wide open!) + cool gamer posters + Tetris & Doshirak!
   const orangeSofaMat = new THREE.MeshPhysicalMaterial({
     map: tex.retroSofaOrange,
     normalMap: tex.fabricNormal,
     normalScale: new THREE.Vector2(0.5, 0.5),
     roughness: 0.9,
   });
-  addDecor(11.35, 0.32, 6.2, 1.0, 0.64, 2.2, orangeSofaMat, true);
-  addDecor(11.78, 0.72, 6.2, 0.24, 0.58, 2.2, orangeSofaMat, false);
+  addDecor(11.35, 0.32, 7.1, 1.0, 0.64, 1.9, orangeSofaMat, true);
+  addDecor(11.78, 0.72, 7.1, 0.24, 0.58, 1.9, orangeSofaMat, false);
   // Real 90s posters on walls of кв. 48
-  addFramedArt(12.34, 1.72, 3.6, 0.92, 1.24, -Math.PI / 2, tex.posterArmour);
+  addFramedArt(12.34, 1.72, 3.2, 0.92, 1.24, -Math.PI / 2, tex.posterArmour);
   addFramedArt(9.0, 1.75, 0.66, 1.15, 0.85, 0, tex.posterDisco);
   addFramedArt(7.2, 1.75, 8.34, 0.86, 1.12, Math.PI, tex.posterBike);
   // Desk with Tetris Brick Game + Doshirak + Nokia 3310!
@@ -1215,6 +1306,150 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     hideYaw: -Math.PI / 2,
     exitPos: new THREE.Vector3(10.55, 0, 2.5),
     interactCenter: new THREE.Vector3(11.2, 1.2, 2.5),
+  });
+
+  // =========================================================
+  // 2.7 NEW ENTERABLE APT КВ. 44 — МАСТЕРСКАЯ ДЯДИ КОЛИ (x: -14.5..-7.0, z: -7.5..+0.5)
+  // =========================================================
+  const n44WallMat = new THREE.MeshStandardMaterial({
+    color: 0x5c7270,
+    normalMap: tex.concreteNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.92,
+  });
+  const n44Floor = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 8.0), concreteMat);
+  n44Floor.rotation.x = -Math.PI / 2;
+  n44Floor.position.set(-10.75, 0, -3.5);
+  n44Floor.receiveShadow = true;
+  scene.add(n44Floor);
+  const n44Ceil = new THREE.Mesh(new THREE.PlaneGeometry(7.7, 8.2), ceilingMat);
+  n44Ceil.rotation.x = Math.PI / 2;
+  n44Ceil.position.set(-10.75, WALL_H, -3.5);
+  scene.add(n44Ceil);
+  addBoxWall(-14.5, -3.5, WT, 8.2, n44WallMat);
+  addBoxWall(-10.75, -7.5, 7.7, WT, n44WallMat);
+  addBoxWall(-13.5, 0.5, 2.2, WT, n44WallMat); // closes south-west stub next to doorway
+  addCeilingLamp(-10.75, -3.5, 0xffd599, 20, 14, false, WALL_H, false);
+  // Workshop bench, tool rack, vintage armchair, rug, cardboard boxes & hiding locker
+  addDecor(-13.55, 0.44, -3.8, 0.9, 0.88, 2.8, woodDarkMat, true);
+  addDecor(-13.55, 0.9, -3.8, 0.96, 0.06, 2.9, woodLightMat, false);
+  addDecor(-10.2, 0.95, -6.95, 2.4, 1.9, 0.55, metalMat, true);
+  addDecor(-10.2, 1.35, -6.82, 1.9, 0.4, 0.35, booksMat, false);
+  addDecor(-8.2, 0.3, -5.6, 1.0, 0.6, 0.9, sofaMat, true);
+  addDecor(-8.2, 0.68, -5.95, 1.0, 0.5, 0.2, sofaMat, false);
+  addDecor(-8.1, 0.28, -2.0, 0.6, 0.56, 0.6, cardboardMat, true);
+  addDecor(-8.1, 0.72, -1.9, 0.42, 0.34, 0.42, cardboardMat, false);
+  const w44 = addDecor(-13.7, 1.08, -1.0, 0.85, 2.16, 1.35, metalMat, true);
+  hideSpots.push({
+    id: 'hide_wardrobe_44',
+    label: 'шкаф дяди Коли',
+    mesh: w44,
+    hidePos: new THREE.Vector3(-13.1, 1.38, -1.0),
+    hideYaw: Math.PI / 2,
+    exitPos: new THREE.Vector3(-12.45, 0, -1.0),
+    interactCenter: new THREE.Vector3(-13.15, 1.2, -1.0),
+  });
+  addFramedArt(-10.8, 1.72, -7.32, 0.95, 1.15, 0, tex.posterBike);
+  const g44Rug = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.9), runnerRugMat);
+  g44Rug.rotation.x = -Math.PI / 2;
+  g44Rug.position.set(-10.7, 0.015, -3.5);
+  scene.add(g44Rug);
+
+  // =========================================================
+  // 2.8 NEW ENTERABLE APT КВ. 45 — ХРУЩЁВКА (3D baked khrushchevka.glb! x: -20.5..-12.5, z: +0.5..+8.5)
+  // =========================================================
+  const n45WallMat = new THREE.MeshStandardMaterial({
+    color: 0xa89b82,
+    normalMap: tex.retroWallpaperNormal,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.95,
+  });
+  const n45Floor = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 8.0), parquetMat);
+  n45Floor.rotation.x = -Math.PI / 2;
+  n45Floor.position.set(-16.5, 0, 4.5);
+  n45Floor.receiveShadow = true;
+  scene.add(n45Floor);
+  const n45Ceil = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2), ceilingMat);
+  n45Ceil.rotation.x = Math.PI / 2;
+  n45Ceil.position.set(-16.5, WALL_H, 4.5);
+  scene.add(n45Ceil);
+  addBoxWall(-20.5, 4.5, WT, 8.2, n45WallMat);
+  addBoxWall(-16.5, 0.5, 8.2, WT, n45WallMat);
+  addBoxWall(-16.5, 8.5, 8.2, WT, n45WallMat);
+  addCeilingLamp(-16.5, 4.5, 0xffd28c, 22, 16, false, WALL_H, false);
+  // Entry table holding vintage items & story note #6 beside real baked khrushchevka.glb interior
+  addDecor(-13.8, 0.72, 2.2, 1.15, 0.06, 0.65, woodLightMat, true);
+  addDecor(-13.8, 0.35, 2.2, 0.14, 0.7, 0.14, woodDarkMat, false);
+  addFramedArt(-16.5, 1.72, 0.66, 1.15, 0.85, 0, tex.painting);
+
+  // =========================================================
+  // 2.9 NEW ENTERABLE APT КВ. 49 — ЕВРОРЕМОНТ (REAL modern_apt.glb! x: +12.5..+22.5, z: +0.5..+8.5)
+  // =========================================================
+  const n49WallMat = new THREE.MeshStandardMaterial({
+    color: 0xe6e2da,
+    roughness: 0.88,
+  });
+  const n49Floor = new THREE.Mesh(new THREE.PlaneGeometry(10.0, 8.0), parquetMat);
+  n49Floor.rotation.x = -Math.PI / 2;
+  n49Floor.position.set(17.5, 0, 4.5);
+  n49Floor.receiveShadow = true;
+  scene.add(n49Floor);
+  const n49Ceil = new THREE.Mesh(new THREE.PlaneGeometry(10.2, 8.2), ceilingMat);
+  n49Ceil.rotation.x = Math.PI / 2;
+  n49Ceil.position.set(17.5, WALL_H + 0.15, 4.5);
+  scene.add(n49Ceil);
+  addBoxWall(22.5, 4.5, WT, 8.2, n49WallMat);
+  addBoxWall(17.5, 0.5, 10.2, WT, n49WallMat);
+  addBoxWall(17.5, 8.5, 10.2, WT, n49WallMat);
+  addCeilingLamp(17.5, 4.5, 0xfff3de, 26, 18, false, WALL_H + 0.1, false);
+  // Minimalist entry console for note #7
+  addDecor(14.0, 0.72, 2.0, 1.1, 0.06, 0.52, whiteEnamelMat, true);
+  addDecor(14.0, 0.35, 2.0, 0.08, 0.7, 0.44, woodLightMat, false);
+
+  // =========================================================
+  // 2.10 NEW ENTERABLE APT КВ. 50 — СТУДИЯ СОСЕДА (x: +7.0..+14.5, z: -7.5..+0.5)
+  // =========================================================
+  const n50WallMat = new THREE.MeshStandardMaterial({
+    color: 0xc29e74,
+    normalMap: tex.wallpaperNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.92,
+  });
+  const n50Floor = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 8.0), parquetMat);
+  n50Floor.rotation.x = -Math.PI / 2;
+  n50Floor.position.set(10.75, 0, -3.5);
+  n50Floor.receiveShadow = true;
+  scene.add(n50Floor);
+  const n50Ceil = new THREE.Mesh(new THREE.PlaneGeometry(7.7, 8.2), ceilingMat);
+  n50Ceil.rotation.x = Math.PI / 2;
+  n50Ceil.position.set(10.75, WALL_H, -3.5);
+  scene.add(n50Ceil);
+  addBoxWall(14.5, -3.5, WT, 8.2, n50WallMat);
+  addBoxWall(10.75, -7.5, 7.7, WT, n50WallMat);
+  addBoxWall(13.5, 0.5, 2.2, WT, n50WallMat); // closes south-east stub next to doorway
+  addCeilingLamp(10.75, -3.5, 0xffcc88, 22, 15, false, WALL_H, false);
+  const g50Rug = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.2), rugMat);
+  g50Rug.rotation.x = -Math.PI / 2;
+  g50Rug.position.set(10.7, 0.015, -3.6);
+  scene.add(g50Rug);
+  // Bookshelf, loft armchair, coffee table, standing plant & hiding wardrobe
+  addDecor(10.6, 1.05, -6.95, 2.6, 2.1, 0.5, woodDarkMat, true);
+  addDecor(10.6, 1.4, -6.72, 2.1, 0.45, 0.25, booksMat, false);
+  addDecor(12.9, 0.34, -4.6, 1.0, 0.68, 2.1, orangeSofaMat, true);
+  addDecor(13.35, 0.72, -4.6, 0.24, 0.55, 2.1, orangeSofaMat, false);
+  addDecor(11.1, 0.5, -4.6, 0.75, 0.06, 1.2, woodLightMat, true);
+  addDecor(11.1, 0.24, -4.6, 0.14, 0.48, 0.14, woodDarkMat, false);
+  addFramedArt(14.32, 1.72, -2.5, 0.9, 1.2, -Math.PI / 2, tex.posterDisco);
+  addPottedPlant(8.1, 0, -6.5, 1.15);
+  const w50 = addDecor(8.0, 1.08, -2.4, 0.85, 2.16, 1.4, woodDarkMat, true);
+  hideSpots.push({
+    id: 'hide_wardrobe_50',
+    label: 'шкаф в студии',
+    mesh: w50,
+    hidePos: new THREE.Vector3(8.6, 1.38, -2.4),
+    hideYaw: -Math.PI / 2,
+    exitPos: new THREE.Vector3(9.2, 0, -2.4),
+    interactCenter: new THREE.Vector3(8.55, 1.2, -2.4),
   });
 
   // =========================================================
@@ -1476,7 +1711,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   chipRing.rotation.x = Math.PI / 2;
   chipRing.position.y = 0.022;
   chipGroup.add(chipDisc, chipRing);
-  makePickup('intercomChip', 'Чип домофона (у тёти Гали)', 'Чип', new THREE.Vector3(-9.0, 1.05, 1.05), chipGroup);
+  makePickup('intercomChip', 'Чип домофона (у тёти Гали)', 'Чип', new THREE.Vector3(-8.2, 1.05, 1.05), chipGroup);
 
   // Secret Item 4: Coat Receipt (on living room coffee table — unlocks Ending 2!)
   const receiptGroup = new THREE.Group();
@@ -1641,6 +1876,46 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     isNote: false,
     read: false,
     pos: new THREE.Vector3(-2.9, 1.52, 9.2),
+  });
+
+  loreSpots.push({
+    id: 'note_apt44',
+    label: 'Прочитать записку на верстаке',
+    title: 'Записка #6 (Кв. 44 — Дядя Коля)',
+    text: '«Ключ от подвала потерял, но болторез отдал соседу в 47-ю. А на дворе опять Capital Group светит ярче солнца!»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-13.35, 1.0, -3.8),
+  });
+
+  loreSpots.push({
+    id: 'note_apt45',
+    label: 'Прочитать письмо на столе',
+    title: 'Записка #7 (Кв. 45 — Хрущёвка)',
+    text: '«Сдаю комнату в стиле 90-х, обои с историей, вид во двор. Андрей приходил смотреть — не снял пальто даже на кухне.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-13.8, 0.85, 2.2),
+  });
+
+  loreSpots.push({
+    id: 'note_apt49',
+    label: 'Прочитать заметку в евроремонте',
+    title: 'Записка #8 (Кв. 49 — Евроремонт)',
+    text: '«Дизайнеры обещали скандинавский минимализм, а в итоге слышно, как Саша за стеной рубится в тетрис до трёх ночи.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(14.0, 0.85, 2.0),
+  });
+
+  loreSpots.push({
+    id: 'note_apt50',
+    label: 'Прочитать блокнот на столике',
+    title: 'Записка #9 (Кв. 50 — Студия)',
+    text: '«До метро 4 минуты двором через ворота. Главное — не смотреть на твидовое пальто и не спорить про цену бирки.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(11.1, 0.65, -4.6),
   });
 
   // =========================================================

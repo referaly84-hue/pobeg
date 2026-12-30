@@ -121,8 +121,12 @@ export type TeleportZoneId =
   | 'living'
   | 'hallway'
   | 'stairwell'
+  | 'apt44'
+  | 'apt45'
   | 'apt46'
   | 'apt48'
+  | 'apt49'
+  | 'apt50'
   | 'yard'
   | 'metro';
 
@@ -132,8 +136,12 @@ export const TELEPORT_ZONES: Array<{ id: TeleportZoneId; label: string }> = [
   { id: 'living', label: 'Гостиная' },
   { id: 'hallway', label: 'Прихожая' },
   { id: 'stairwell', label: 'Подъезд' },
+  { id: 'apt44', label: 'Кв. 44 (Коля)' },
+  { id: 'apt45', label: 'Кв. 45 (Хрущ.)' },
   { id: 'apt46', label: 'Кв. 46 (Галя)' },
   { id: 'apt48', label: 'Кв. 48 (Саша)' },
+  { id: 'apt49', label: 'Кв. 49 (Модерн)' },
+  { id: 'apt50', label: 'Кв. 50 (Студия)' },
   { id: 'yard', label: 'Двор / машины' },
   { id: 'metro', label: 'У ворот' },
 ];
