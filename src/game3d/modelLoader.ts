@@ -1,0 +1,541 @@
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export interface ExternalModelsContext {
+  scene: THREE.Scene;
+  isSoftwareGl: boolean;
+  isMobile: boolean;
+  maxAniso: number;
+  shawarmaAnchor?: THREE.Group;
+  fallbackCarGroups: THREE.Group[];
+  disposed: () => boolean;
+}
+
+function groundAndScale(obj: THREE.Object3D, targetMaxDim: number): THREE.Box3 {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+  const scale = targetMaxDim / maxDim;
+  obj.scale.setScalar(scale);
+  obj.updateMatrixWorld(true);
+  const scaledBox = new THREE.Box3().setFromObject(obj);
+  const center = scaledBox.getCenter(new THREE.Vector3());
+  obj.position.x -= center.x;
+  obj.position.z -= center.z;
+  obj.position.y -= scaledBox.min.y;
+  return new THREE.Box3().setFromObject(obj);
+}
+
+function tuneMeshShadowsAndAniso(obj: THREE.Object3D, castShadow: boolean, maxAniso: number): void {
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = castShadow;
+      child.receiveShadow = true;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if ('map' in m && m.map instanceof THREE.Texture) {
+          m.map.colorSpace = THREE.SRGBColorSpace;
+          m.map.anisotropy = maxAniso;
+        }
+        if ('roughness' in m && typeof m.roughness === 'number' && m.roughness < 0.05) {
+          m.roughness = 0.25;
+        }
+      }
+    }
+  });
+}
+
+function disposeObject(obj: THREE.Object3D): void {
+  const geoms = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      if (child.geometry) geoms.add(child.geometry);
+      const list = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of list) {
+        if (m) mats.add(m);
+      }
+    }
+  });
+  geoms.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
+}
+
+export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
+  const gltfLoader = new GLTFLoader();
+  const fbxLoader = new FBXLoader();
+  const texLoader = new THREE.TextureLoader();
+  const added: THREE.Object3D[] = [];
+
+  const register = (obj: THREE.Object3D) => {
+    if (ctx.disposed()) {
+      disposeObject(obj);
+      return false;
+    }
+    ctx.scene.add(obj);
+    added.push(obj);
+    return true;
+  };
+
+  // 1. Real 3D Shawarma (73 KB FBX) replacing placeholder roll in kitchen pickup!
+  if (ctx.shawarmaAnchor) {
+    const anchor = ctx.shawarmaAnchor;
+    const shawTex = texLoader.load('/textures/models/shawarma.jpg');
+    shawTex.colorSpace = THREE.SRGBColorSpace;
+    shawTex.anisotropy = ctx.maxAniso;
+    fbxLoader.load(
+      '/models/shawarma.fbx',
+      (obj) => {
+        if (ctx.disposed()) {
+          disposeObject(obj);
+          return;
+        }
+        obj.traverse((ch) => {
+          if (ch instanceof THREE.Mesh) {
+            ch.material = new THREE.MeshStandardMaterial({
+              map: shawTex,
+              roughness: 0.72,
+              metalness: 0.04,
+              emissive: 0x164e32,
+              emissiveIntensity: 0.28,
+            });
+          }
+        });
+        const holder = new THREE.Group();
+        holder.add(obj);
+        groundAndScale(obj, 0.34);
+        obj.position.y -= 0.06;
+        // Hide procedural roll/foil children, keep glowing halo ring (first child with RingGeometry)
+        for (const ch of [...anchor.children]) {
+          if (ch instanceof THREE.Mesh && !(ch.geometry instanceof THREE.RingGeometry)) {
+            ch.visible = false;
+          }
+        }
+        anchor.add(holder);
+        added.push(holder);
+      },
+      undefined,
+      () => {
+        // Keep procedural shawarma fallback seamlessly
+      }
+    );
+  }
+
+  // Skip heavy architecture/car models on software WebGL to keep headless/CPU rendering responsive
+  if (!ctx.isSoftwareGl) {
+    // 2. Real Moscow 12-story Residential Building (369 KB FBX + diffuse/normal)
+    const bldDiff = texLoader.load('/textures/models/12fl_diffuse.jpg');
+    bldDiff.colorSpace = THREE.SRGBColorSpace;
+    bldDiff.anisotropy = ctx.maxAniso;
+    const bldNorm = texLoader.load('/textures/models/12fl_normal.png');
+    bldNorm.colorSpace = THREE.NoColorSpace;
+    bldNorm.anisotropy = ctx.maxAniso;
+
+    fbxLoader.load(
+      '/models/moscow_12fl.fbx',
+      (obj) => {
+        if (ctx.disposed()) {
+          disposeObject(obj);
+          return;
+        }
+        obj.traverse((ch) => {
+          if (ch instanceof THREE.Mesh) {
+            ch.material = new THREE.MeshStandardMaterial({
+              map: bldDiff,
+              normalMap: bldNorm,
+              normalScale: new THREE.Vector2(0.85, 0.85),
+              roughness: 0.86,
+              metalness: 0.05,
+            });
+            ch.castShadow = false;
+            ch.receiveShadow = true;
+          }
+        });
+        const placements: Array<{ x: number; z: number; rotY: number; scale: number }> = [
+          { x: -34, z: 38, rotY: Math.PI * 0.12, scale: 30 },
+          { x: 34, z: 38, rotY: -Math.PI * 0.12, scale: 30 },
+          { x: 0, z: 54, rotY: Math.PI, scale: 34 },
+        ];
+        for (const p of placements) {
+          const clone = obj.clone(true);
+          const holder = new THREE.Group();
+          holder.add(clone);
+          groundAndScale(clone, p.scale);
+          holder.position.set(p.x, -0.05, p.z);
+          holder.rotation.y = p.rotY;
+          register(holder);
+        }
+      },
+      undefined,
+      () => {
+        // Procedural buildings stay visible
+      }
+    );
+
+    // 3. Optimized Real Russian Panelka GLB (1.18 MB) framing the west/east courtyard backdrop!
+    gltfLoader.load(
+      '/models/panelka.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const proto = gltf.scene;
+        tuneMeshShadowsAndAniso(proto, false, ctx.maxAniso);
+
+        const spots: Array<{ x: number; z: number; rotY: number; size: number }> = [
+          { x: -31, z: 16, rotY: Math.PI / 2, size: 28 },
+          { x: 31, z: 16, rotY: -Math.PI / 2, size: 28 },
+        ];
+        for (const s of spots) {
+          const inst = proto.clone(true);
+          const holder = new THREE.Group();
+          holder.add(inst);
+          groundAndScale(inst, s.size);
+          holder.position.set(s.x, -0.05, s.z);
+          holder.rotation.y = s.rotY;
+          register(holder);
+        }
+      },
+      undefined,
+      () => {
+        // Fallback panelka boxes remain visible
+      }
+    );
+
+    // 4. Real Post-Soviet Retro Dining Props GLB (2.6 MB — small props grouped in кв. 46 & кв. 47)
+    gltfLoader.load(
+      '/models/soviet_dining_pack.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const root = gltf.scene;
+        tuneMeshShadowsAndAniso(root, false, ctx.maxAniso);
+
+        // Extract a few iconic small retro dining/tea props cleanly by name match!
+        const wantedNames = ['chay', 'kruzhka', 'baton', 'cacao', 'conservi', 'coffe'];
+        const picks: THREE.Object3D[] = [];
+        root.traverse((ch) => {
+          const n = ch.name.toLowerCase();
+          if (ch instanceof THREE.Mesh && wantedNames.some((w) => n.startsWith(w))) {
+            picks.push(ch);
+          }
+        });
+
+        // Place curated cluster on кв. 46 Aunt Galya's tea table & кв. 47 kitchen counter
+        const placements: Array<{ x: number; y: number; z: number; size: number }> = [
+          { x: -9.35, y: 0.78, z: 3.15, size: 0.2 },
+          { x: -9.15, y: 0.78, z: 3.35, size: 0.14 },
+          { x: -9.55, y: 0.78, z: 3.4, size: 0.18 },
+          { x: -6.28, y: 0.9, z: -3.22, size: 0.18 },
+          { x: -6.26, y: 0.9, z: -3.45, size: 0.15 },
+          { x: -6.32, y: 0.9, z: -5.58, size: 0.16 },
+        ];
+        for (let i = 0; i < Math.min(picks.length, placements.length); i++) {
+          const p = placements[i];
+          const src = picks[i];
+          const mesh = src.clone(false);
+          const holder = new THREE.Group();
+          holder.add(mesh);
+          groundAndScale(mesh, p.size);
+          holder.position.set(p.x, p.y, p.z);
+          holder.rotation.y = i * 1.1;
+          register(holder);
+        }
+      },
+      undefined,
+      () => {
+        // Procedural mugs/teapots remain seamlessly
+      }
+    );
+
+    // 5. Real 2019 Ford Mustang RTR Spec 5 (remaps its 21 external PNGs to /textures/rtr5/ — zero 404s!)
+    if (!ctx.isMobile && ctx.fallbackCarGroups.length > 0) {
+      const rtrManager = new THREE.LoadingManager();
+      rtrManager.setURLModifier((url) => {
+        const decoded = decodeURIComponent(url);
+        if (/3d[\\/]+ford[\\/]+mustang[\\/]+rtr[\\/]+/i.test(decoded)) {
+          const base = decoded.split(/[\\/]/).pop() ?? decoded;
+          return `/textures/rtr5/${base}`;
+        }
+        return url;
+      });
+      const rtrLoader = new FBXLoader(rtrManager);
+      rtrLoader.load(
+        '/models/mustang_rtr5.fbx',
+        (car) => {
+          if (ctx.disposed()) {
+            disposeObject(car);
+            return;
+          }
+          tuneMeshShadowsAndAniso(car, true, ctx.maxAniso);
+          // Fix transparent glass depth sorting & glossy clearcoat finish
+          car.traverse((ch) => {
+            if (!(ch instanceof THREE.Mesh)) return;
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            for (const m of mats) {
+              if (!m) continue;
+              const nm = m.name.toLowerCase();
+              if (nm.includes('glass') || nm.includes('window')) {
+                m.transparent = true;
+                m.depthWrite = false;
+                if ('opacity' in m && typeof m.opacity === 'number' && m.opacity > 0.72) {
+                  m.opacity = 0.55;
+                }
+              }
+            }
+          });
+          const targetSlot = ctx.fallbackCarGroups[0];
+          const holder = new THREE.Group();
+          holder.add(car);
+          groundAndScale(car, 4.8);
+          holder.position.copy(targetSlot.position);
+          // RTR5 local length is already along Z!
+          holder.rotation.y = targetSlot.rotation.y;
+          if (register(holder)) {
+            targetSlot.visible = false;
+          }
+        },
+        undefined,
+        () => {
+          // Procedural glossy sedan stays visible
+        }
+      );
+    }
+
+    // 6. Real Russian Food 2000s Pack GLB (398 KB — 25 PBR groceries across кв. 47, кв. 46 & кв. 48!)
+    gltfLoader.load(
+      '/models/russian_food_2000s.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const root = gltf.scene;
+        tuneMeshShadowsAndAniso(root, false, ctx.maxAniso);
+
+        const byName = new Map<string, THREE.Object3D>();
+        root.traverse((ch) => {
+          if (ch instanceof THREE.Mesh && ch.name) {
+            byName.set(ch.name.toLowerCase(), ch);
+          }
+        });
+
+        const spots: Array<{ name: string; x: number; y: number; z: number; size: number; rotY: number }> = [
+          // кв. 47 kitchen table (table top y ≈ 0.78)
+          { name: 'atom_cola', x: -3.65, y: 0.78, z: -1.78, size: 0.24, rotY: 0.4 },
+          { name: 'condensed_milk', x: -3.92, y: 0.78, z: -1.92, size: 0.14, rotY: -0.6 },
+          { name: 'stew', x: -3.52, y: 0.78, z: -2.06, size: 0.12, rotY: 1.1 },
+          { name: 'sprat', x: -3.86, y: 0.78, z: -2.14, size: 0.14, rotY: 0.2 },
+          { name: 'bread', x: -4.18, y: 0.78, z: -1.68, size: 0.24, rotY: 0.7 },
+          // кв. 46 Aunt Galya's tea table (y ≈ 0.77) & sideboard (y ≈ 0.96)
+          { name: 'milk', x: -8.92, y: 0.77, z: 3.38, size: 0.22, rotY: -0.5 },
+          { name: 'tea', x: -9.72, y: 0.77, z: 3.42, size: 0.14, rotY: 0.3 },
+          { name: 'cheese', x: -9.28, y: 0.77, z: 3.0, size: 0.14, rotY: 0.9 },
+          { name: 'buckwheat', x: -8.25, y: 0.96, z: 1.05, size: 0.2, rotY: -0.2 },
+          { name: 'apple', x: -8.52, y: 0.96, z: 1.14, size: 0.09, rotY: 0 },
+          { name: 'pear', x: -8.64, y: 0.96, z: 1.0, size: 0.1, rotY: 1.2 },
+          // кв. 48 Sasha's gaming desk (y ≈ 0.77)
+          { name: 'lemonade', x: 8.5, y: 0.77, z: 1.22, size: 0.24, rotY: -0.7 },
+          { name: 'chocolate_1', x: 9.16, y: 0.77, z: 1.4, size: 0.14, rotY: 0.25 },
+          { name: 'chocolate_2', x: 9.68, y: 0.77, z: 1.18, size: 0.14, rotY: -0.4 },
+          { name: 'cofe', x: 8.7, y: 0.77, z: 1.08, size: 0.16, rotY: 0.8 },
+          { name: 'sausage', x: 9.76, y: 0.77, z: 1.42, size: 0.2, rotY: 1.4 },
+        ];
+
+        for (const s of spots) {
+          const src = byName.get(s.name);
+          if (!src) continue;
+          const mesh = src.clone(false);
+          const holder = new THREE.Group();
+          holder.add(mesh);
+          groundAndScale(mesh, s.size);
+          holder.position.set(s.x, s.y, s.z);
+          holder.rotation.y = s.rotY;
+          register(holder);
+        }
+      },
+      undefined,
+      () => {
+        // Keep existing procedural food/snacks seamlessly
+      }
+    );
+
+    // 7. Rebuilt QEM Lada Largus GLB (45k tris, stripped asphalt skirt, 1024px diffuse — east south bay!)
+    if (ctx.fallbackCarGroups.length > 1) {
+      gltfLoader.load(
+        '/models/lada_largus.glb',
+        (gltf) => {
+          if (ctx.disposed()) {
+            disposeObject(gltf.scene);
+            return;
+          }
+          const car = gltf.scene;
+          tuneMeshShadowsAndAniso(car, true, ctx.maxAniso);
+          const targetSlot = ctx.fallbackCarGroups[1];
+          const holder = new THREE.Group();
+          holder.add(car);
+          groundAndScale(car, 4.65);
+          holder.position.copy(targetSlot.position);
+          // Lada Largus local length (12.99) is along X axis -> rotate 90° to align with Z lane!
+          holder.rotation.y = targetSlot.rotation.y + Math.PI * 0.5;
+          if (register(holder)) {
+            targetSlot.visible = false;
+          }
+        },
+        undefined,
+        () => {
+          // Procedural sedan remains visible
+        }
+      );
+    }
+
+    // 8. Rebuilt QEM Dirty Minibus / ГАЗель GLB (45k tris, ZERO cracks, 1024px diffuse — east north bay!)
+    gltfLoader.load(
+      '/models/gazel.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const van = gltf.scene;
+        tuneMeshShadowsAndAniso(van, true, ctx.maxAniso);
+        const holder = new THREE.Group();
+        holder.add(van);
+        groundAndScale(van, 5.2);
+        holder.position.set(14.2, 0, 13.0);
+        // Gazel local length (5.58) is already along Z!
+        holder.rotation.y = 0;
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+
+    // 9. Rebuilt QEM 2019 Ford Mustang Roush Stage 3 GLB (71k tris, metallic PBR — west north bay!)
+    gltfLoader.load(
+      '/models/mustang_roush.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const car = gltf.scene;
+        tuneMeshShadowsAndAniso(car, true, ctx.maxAniso);
+        // Fix glass sorting so transparent windows never clip inside-out over the interior
+        car.traverse((ch) => {
+          if (!(ch instanceof THREE.Mesh)) return;
+          const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+          for (const m of mats) {
+            if (!m) continue;
+            if (m.name.toLowerCase().includes('glass')) {
+              m.transparent = true;
+              m.depthWrite = false;
+            }
+          }
+        });
+        const holder = new THREE.Group();
+        holder.add(car);
+        groundAndScale(car, 4.75);
+        holder.position.set(-13.8, 0, 13.0);
+        // Roush local length (48.21) is already along Z!
+        holder.rotation.y = 0;
+        register(holder);
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+
+    // 10. New tovar-eda GLB (18 Russian 2000s snacks/candies/items with lossless geometry!)
+    gltfLoader.load(
+      '/models/tovar_eda.glb',
+      (gltf) => {
+        if (ctx.disposed()) {
+          disposeObject(gltf.scene);
+          return;
+        }
+        const root = gltf.scene;
+        tuneMeshShadowsAndAniso(root, false, ctx.maxAniso);
+
+        const byPrefix = new Map<string, THREE.Object3D>();
+        root.traverse((ch) => {
+          if (ch instanceof THREE.Mesh && ch.name.startsWith('item_')) {
+            const parts = ch.name.split('_');
+            byPrefix.set(`item_${parts[1]}`, ch);
+          }
+        });
+
+        const spots: Array<{ key: string; x: number; y: number; z: number; size: number; rotY: number }> = [
+          // кв. 47 kitchen counter (top y ≈ 0.90)
+          { key: 'item_0', x: -6.22, y: 0.9, z: -2.2, size: 0.16, rotY: 0.5 },   // Агуша
+          { key: 'item_2', x: -6.24, y: 0.9, z: -2.52, size: 0.19, rotY: 0.2 },  // Доширак Квисти
+          { key: 'item_14', x: -6.2, y: 0.9, z: -2.85, size: 0.18, rotY: -0.3 }, // Роллтон с грибами
+          { key: 'item_15', x: -6.24, y: 0.9, z: -3.72, size: 0.18, rotY: 0.4 }, // Роллтон с курицей
+          { key: 'item_10', x: -6.2, y: 0.9, z: -4.02, size: 0.17, rotY: -0.5 }, // Майонез
+          { key: 'item_7', x: -6.26, y: 0.9, z: -5.22, size: 0.15, rotY: 0.8 },  // Кусочек батона
+          // кв. 47 bedroom study desk (top y ≈ 0.78)
+          { key: 'item_11', x: -2.38, y: 0.78, z: -12.22, size: 0.14, rotY: 0.3 }, // Нокиа 3310
+          { key: 'item_13', x: -2.02, y: 0.78, z: -12.42, size: 0.16, rotY: -0.4 },// Письмо
+          { key: 'item_8', x: -2.62, y: 0.78, z: -12.48, size: 0.13, rotY: 0.6 },  // Кит-Кат
+          { key: 'item_12', x: -2.92, y: 0.78, z: -12.2, size: 0.12, rotY: 0.9 },  // Патрон
+          // кв. 47 living room coffee table (top y ≈ 0.53)
+          { key: 'item_3', x: 4.55, y: 0.53, z: -10.12, size: 0.15, rotY: 0.25 },  // Квадрат Шоколад
+          { key: 'item_5', x: 4.82, y: 0.53, z: -9.88, size: 0.13, rotY: -0.7 },   // Конфета 35
+          { key: 'item_6', x: 4.78, y: 0.53, z: -10.18, size: 0.1, rotY: 1.1 },    // Конфета Коровка
+          { key: 'item_9', x: 4.46, y: 0.53, z: -9.62, size: 0.14, rotY: 0.5 },    // Конфеты Цитрон
+          // кв. 46 Aunt Galya's tea table (top y ≈ 0.77)
+          { key: 'item_16', x: -9.45, y: 0.77, z: 2.95, size: 0.17, rotY: -0.3 },  // Семечки Белочка
+          { key: 'item_17', x: -8.98, y: 0.77, z: 3.12, size: 0.17, rotY: 0.4 },  // Тульский Пряник
+          { key: 'item_1', x: -9.64, y: 0.77, z: 3.18, size: 0.12, rotY: 0.8 },    // к
+          // кв. 48 Sasha's gaming desk (top y ≈ 0.77)
+          { key: 'item_4', x: 9.02, y: 0.77, z: 1.15, size: 0.17, rotY: -0.2 },    // Кириешки
+        ];
+
+        for (const s of spots) {
+          const src = byPrefix.get(s.key);
+          if (!src) continue;
+          const mesh = src.clone(false);
+          const holder = new THREE.Group();
+          holder.add(mesh);
+          groundAndScale(mesh, s.size);
+          holder.position.set(s.x, s.y, s.z);
+          holder.rotation.y = s.rotY;
+          register(holder);
+        }
+      },
+      undefined,
+      () => {
+        // Graceful no-op fallback
+      }
+    );
+  }
+
+  return () => {
+    const geoms = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    for (const obj of added) {
+      ctx.scene.remove(obj);
+      obj.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          if (child.geometry) geoms.add(child.geometry);
+          const list = Array.isArray(child.material) ? child.material : [child.material];
+          for (const m of list) {
+            if (m) mats.add(m);
+          }
+        }
+      });
+    }
+    geoms.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
+    added.length = 0;
+  };
+}

@@ -4,6 +4,7 @@ import { AndreyRig, createAndreyModel } from './andreyModel';
 import { horrorAudio, SpeechMood } from './audio';
 import { createMoscowTextures, MoscowTextureSet } from './textures';
 import {
+  AdminState,
   ANDREY_LINES_CHASE,
   ANDREY_LINES_INVESTIGATE,
   ANDREY_LINES_PATROL,
@@ -13,7 +14,9 @@ import {
   GamePhase,
   InteractPrompt,
   InventoryItem,
+  TeleportZoneId,
 } from './types';
+import { loadExternal3DModels } from './modelLoader';
 import { buildMoscowWorld, BuiltWorld, DoorEntity, HideSpotEntity, PickupEntity } from './worldBuilder';
 
 const ENDINGS_STORAGE_KEY = 'andrey_escape_endings_v1';
@@ -47,8 +50,8 @@ const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const PLAYER_RADIUS = 0.34;
 const STAND_HEIGHT = 1.62;
 const CROUCH_HEIGHT = 1.02;
-const WALK_SPEED = 3.2;
-const CROUCH_SPEED = 1.85;
+const WALK_SPEED = 3.45;
+const CROUCH_SPEED = 2.15;
 const MAX_DAYS = 3;
 
 interface EngineCallbacks {
@@ -67,10 +70,23 @@ export class MoscowEscape3DEngine {
   private andrey: AndreyRig;
   private flashlight: THREE.SpotLight;
   private flashlightTarget: THREE.Object3D;
+  private hemiLight: THREE.HemisphereLight;
+  private moonDirLight: THREE.DirectionalLight;
+  private fogRef: THREE.FogExp2;
+  private dustPoints: THREE.Points | null = null;
+  private dustBaseY: Float32Array = new Float32Array(0);
   private pmrem: THREE.PMREMGenerator;
   private isSoftwareGl: boolean;
   private isMobile: boolean;
+  private admin: AdminState = {
+    godMode: false,
+    freezeAndrey: false,
+    noclip: false,
+    fastMove: false,
+    brightMode: false,
+  };
   private doorById = new Map<string, DoorEntity>();
+  private disposeModels: () => void = () => {};
 
   private frameId = 0;
   private disposed = false;
@@ -152,6 +168,7 @@ export class MoscowEscape3DEngine {
   private chaseCooldown = 0;
   private lineCooldown = 8;
   private spawnGraceTimer = 0;
+  private patrolPauseTimer = 0;
 
   constructor(container: HTMLElement, cb: EngineCallbacks) {
     this.container = container;
@@ -181,12 +198,12 @@ export class MoscowEscape3DEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : this.isMobile ? Math.min(window.devicePixelRatio || 1, 1.2) : Math.min(window.devicePixelRatio || 1, 1.6)
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && !this.isMobile;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -198,40 +215,43 @@ export class MoscowEscape3DEngine {
     });
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x161726);
-    this.scene.fog = new THREE.FogExp2(0x161726, 0.044);
+    this.scene.background = new THREE.Color(0x0a0d15);
+    this.fogRef = new THREE.FogExp2(0x0c101b, 0.025);
+    this.scene.fog = this.fogRef;
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.1, 62);
+    this.camera = new THREE.PerspectiveCamera(66, w / h, 0.1, 105);
     this.renderer.setSize(w, h, false);
 
-    // Studio RoomEnvironment reflection map (lighter resolution on mobile)
+    // Grounded RoomEnvironment PBR reflection map (gives real sheen on wet asphalt, wood lacquer & metal!)
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.46;
 
-    // Rich ambient base so all furnished rooms stay crisp with only 4 PointLights!
-    const hemi = new THREE.HemisphereLight(0x9cb0df, 0x4c3a2b, 0.98);
-    this.scene.add(hemi);
+    // Moody chiaroscuro evening base (deep cool sky bounce vs dark warm wood bounce — kills the flat 2005 wash!)
+    this.hemiLight = new THREE.HemisphereLight(0x637ba6, 0x261a12, 0.36);
+    this.scene.add(this.hemiLight);
 
-    const moonDir = new THREE.DirectionalLight(0xa4b8f0, 0.62);
-    moonDir.position.set(12, 24, 28);
+    this.moonDirLight = new THREE.DirectionalLight(0x88a8de, 0.62);
+    this.moonDirLight.position.set(12, 24, 28);
     if (!this.isSoftwareGl && !this.isMobile) {
-      moonDir.castShadow = true;
-      moonDir.shadow.mapSize.set(1024, 1024);
-      moonDir.shadow.camera.left = -18;
-      moonDir.shadow.camera.right = 18;
-      moonDir.shadow.camera.top = 18;
-      moonDir.shadow.camera.bottom = -18;
-      moonDir.shadow.camera.near = 1;
-      moonDir.shadow.camera.far = 55;
-      moonDir.shadow.bias = -0.0006;
-      moonDir.shadow.normalBias = 0.025;
+      this.moonDirLight.castShadow = true;
+      this.moonDirLight.shadow.mapSize.set(1024, 1024);
+      this.moonDirLight.shadow.camera.left = -18;
+      this.moonDirLight.shadow.camera.right = 18;
+      this.moonDirLight.shadow.camera.top = 18;
+      this.moonDirLight.shadow.camera.bottom = -18;
+      this.moonDirLight.shadow.camera.near = 1;
+      this.moonDirLight.shadow.camera.far = 55;
+      this.moonDirLight.shadow.bias = -0.0005;
+      this.moonDirLight.shadow.normalBias = 0.022;
+      this.moonDirLight.shadow.radius = 2.5;
     }
-    this.scene.add(moonDir);
+    this.scene.add(this.moonDirLight);
 
-    // Player flashlight SpotLight attached to camera aim
-    this.flashlight = new THREE.SpotLight(0xfff1cc, 18, 16, Math.PI * 0.24, 0.52, 1.5);
+    // Warm halogen player flashlight (carves dramatic shadows & specular sheen across PBR surfaces!)
+    this.flashlight = new THREE.SpotLight(0xffe7c2, 30, 19, Math.PI * 0.21, 0.68, 1.35);
     this.flashlightTarget = new THREE.Object3D();
     this.scene.add(this.flashlight);
     this.scene.add(this.flashlightTarget);
@@ -247,6 +267,43 @@ export class MoscowEscape3DEngine {
     this.andrey = createAndreyModel(this.textures);
     this.andrey.root.position.set(this.ax, 0, this.az);
     this.scene.add(this.andrey.root);
+
+    // Load real 3D models asynchronously (non-blocking, with safe procedural fallbacks!)
+    this.disposeModels = loadExternal3DModels({
+      scene: this.scene,
+      isSoftwareGl: this.isSoftwareGl,
+      isMobile: this.isMobile,
+      maxAniso: this.renderer.capabilities.getMaxAnisotropy(),
+      shawarmaAnchor: this.world.shawarmaAnchor,
+      fallbackCarGroups: this.world.fallbackCarGroups,
+      disposed: () => this.disposed,
+    });
+
+    // Subtle floating dust motes in the apartment & stairwell air (lightweight atmosphere!)
+    const dustCount = this.isMobile ? 75 : 120;
+    const dustPos = new Float32Array(dustCount * 3);
+    this.dustBaseY = new Float32Array(dustCount);
+    for (let i = 0; i < dustCount; i++) {
+      const inYard = i > dustCount * 0.78;
+      dustPos[i * 3] = inYard ? (Math.random() - 0.5) * 20 : (Math.random() - 0.5) * 12.6;
+      const y = inYard ? 0.8 + Math.random() * 4.5 : 0.45 + Math.random() * 2.35;
+      dustPos[i * 3 + 1] = y;
+      this.dustBaseY[i] = y;
+      dustPos[i * 3 + 2] = inYard ? 10 + Math.random() * 16 : -12.4 + Math.random() * 20.5;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustMat = new THREE.PointsMaterial({
+      map: this.textures.dustSprite,
+      color: 0xffeed0,
+      size: 0.085,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.dustPoints = new THREE.Points(dustGeo, dustMat);
+    this.scene.add(this.dustPoints);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -329,7 +386,7 @@ export class MoscowEscape3DEngine {
     this.world.tvScreenMat.emissiveIntensity = 0;
     this.world.tvLight.intensity = 0;
     this.world.tvLight.visible = false;
-    this.flashlight.color.setHex(0xfff1cc);
+    this.flashlight.color.setHex(0xffe7c2);
     this.caughtStage = 0;
     this.caughtBlackout = 0;
     this.caughtImpactFlash = 0;
@@ -377,9 +434,10 @@ export class MoscowEscape3DEngine {
 
     this.ax = this.world.andreySpawn.x;
     this.az = this.world.andreySpawn.z;
-    this.aYaw = 0; // Facing south toward front door, away from bedroom!
+    this.aYaw = Math.PI * 0.5; // Facing east in hallway, away from bedroom!
     this.aState = 'PATROL';
-    this.patrolIdx = 4; // First walk to front door in hallway, giving player breathing room
+    this.patrolIdx = 1; // Walks first to living room east & pauses naturally
+    this.patrolPauseTimer = 2.6; // Let player start calmly in bedroom
     this.navPath = [];
     this.pathRecalcTimer = 0;
     this.stuckTimer = 0;
@@ -387,8 +445,8 @@ export class MoscowEscape3DEngine {
     this.stuckLastZ = this.az;
     this.searchTimer = 0;
     this.chaseCooldown = 0;
-    this.lineCooldown = 5.5;
-    this.spawnGraceTimer = 6.5;
+    this.lineCooldown = 7.5;
+    this.spawnGraceTimer = 9.5;
     this.lorePopup = null;
     this.lorePopupTimer = 0;
     this.andrey.resetPose();
@@ -422,7 +480,7 @@ export class MoscowEscape3DEngine {
     this.caughtBlackout = 0;
     this.caughtImpactFlash = 0;
     this.caughtFinal = false;
-    this.flashlight.color.setHex(0xfff1cc);
+    this.flashlight.color.setHex(0xffe7c2);
     this.tvOn = false;
     this.tvTimer = 0;
     this.world.tvScreenMat.emissiveIntensity = 0;
@@ -490,6 +548,91 @@ export class MoscowEscape3DEngine {
     horrorAudio.unlock();
     this.soundEnabled = !this.soundEnabled;
     horrorAudio.setEnabled(this.soundEnabled);
+    this.emitSnapshot();
+  }
+
+  toggleAdminFlag(key: keyof AdminState): void {
+    this.admin = { ...this.admin, [key]: !this.admin[key] };
+    if (key === 'godMode' && this.admin.godMode && this.aState === 'CHASE') {
+      this.aState = 'PATROL';
+      this.chaseCooldown = 0;
+      this.navPath = [];
+    }
+    if (key === 'brightMode') {
+      this.applyLightingPreset();
+    }
+    const labels: Record<keyof AdminState, string> = {
+      godMode: this.admin.godMode ? 'Админ: невидимость ВКЛ' : 'Админ: невидимость ВЫКЛ',
+      freezeAndrey: this.admin.freezeAndrey ? 'Админ: Андрей заморожен' : 'Админ: Андрей снова ходит',
+      noclip: this.admin.noclip ? 'Админ: проход сквозь стены ВКЛ' : 'Админ: проход сквозь стены ВЫКЛ',
+      fastMove: this.admin.fastMove ? 'Админ: скорость ×2.2 ВКЛ' : 'Админ: скорость ×2.2 ВЫКЛ',
+      brightMode: this.admin.brightMode ? 'Админ: яркий осмотр ВКЛ' : 'Админ: обычный свет',
+    };
+    this.showBanner(labels[key]);
+    this.emitSnapshot();
+  }
+
+  private applyLightingPreset(): void {
+    if (this.admin.brightMode) {
+      this.hemiLight.intensity = 1.65;
+      this.moonDirLight.intensity = 1.4;
+      this.scene.environmentIntensity = 0.95;
+      this.renderer.toneMappingExposure = 1.32;
+      this.fogRef.density = 0.006;
+    } else {
+      this.hemiLight.intensity = 0.36;
+      this.moonDirLight.intensity = 0.62;
+      this.scene.environmentIntensity = 0.46;
+      this.renderer.toneMappingExposure = 1.06;
+      this.fogRef.density = 0.025;
+    }
+  }
+
+  adminUnlockAllDoors(): void {
+    this.locks.aptKeyUnlocked = true;
+    this.locks.aptChainCut = true;
+    this.locks.intercomUnlocked = true;
+    for (const d of this.world.doors) {
+      d.open = true;
+      d.targetAngle = d.openAngle;
+      d.colliderActive = false;
+    }
+    horrorAudio.playUnlock();
+    this.showBanner('Админ: все двери и замки открыты');
+    this.emitSnapshot();
+  }
+
+  adminGiveAllItems(): void {
+    for (const p of this.world.pickups) {
+      p.collected = true;
+      p.mesh.visible = false;
+    }
+    horrorAudio.playPickup();
+    this.showBanner('Админ: выданы все 5 предметов (включая секретные)');
+    this.emitSnapshot();
+  }
+
+  adminTeleport(zone: TeleportZoneId): void {
+    const spots: Record<TeleportZoneId, { x: number; z: number; yaw: number; label: string }> = {
+      bedroom: { x: -4.25, z: -10.5, yaw: -Math.PI * 0.65, label: 'Спальня (кв. 47)' },
+      kitchen: { x: -3.2, z: -3.6, yaw: Math.PI * 0.4, label: 'Кухня (кв. 47)' },
+      living: { x: 2.2, z: -9.6, yaw: -Math.PI * 0.35, label: 'Гостиная (кв. 47)' },
+      hallway: { x: 1.6, z: -3.4, yaw: Math.PI, label: 'Прихожая (кв. 47)' },
+      stairwell: { x: 0, z: 5.0, yaw: Math.PI, label: 'Подъезд' },
+      apt46: { x: -7.8, z: 4.5, yaw: Math.PI * 0.5, label: 'Кв. 46 (тётя Галя)' },
+      apt48: { x: 7.8, z: 4.5, yaw: -Math.PI * 0.5, label: 'Кв. 48 (Саша)' },
+      yard: { x: 0, z: 16.5, yaw: Math.PI, label: 'Двор / машины' },
+      metro: { x: 0, z: 24.4, yaw: Math.PI, label: 'У ворот к метро' },
+    };
+    const t = spots[zone];
+    this.hidingSpot = null;
+    this.px = t.x;
+    this.pz = t.z;
+    this.py = STAND_HEIGHT;
+    this.yaw = t.yaw;
+    this.pitch = 0;
+    this.clearInputs();
+    this.showBanner(`Телепорт: ${t.label}`);
     this.emitSnapshot();
   }
 
@@ -631,6 +774,15 @@ export class MoscowEscape3DEngine {
       if (this.andreyLineTimer <= 0) this.andreyLine = null;
     }
 
+    // Gentle atmospheric dust mote drift
+    if (this.dustPoints) {
+      const posAttr = this.dustPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        posAttr.setY(i, this.dustBaseY[i] + Math.sin(this.elapsedTotal * 0.45 + i * 1.7) * 0.12);
+      }
+      posAttr.needsUpdate = true;
+    }
+
     // TITLE MENU: Live cinematic showcase of photo-accurate Andrey in richly furnished living room!
     if (this.phase === 'TITLE_MENU') {
       const orbitA = Math.sin(this.elapsedTotal * 0.42) * 0.34;
@@ -639,7 +791,8 @@ export class MoscowEscape3DEngine {
       this.andrey.root.position.set(2.8, 0, -9.75);
       this.andrey.root.rotation.y = Math.sin(this.elapsedTotal * 0.38) * 0.1;
       this.andrey.updateAnimation(dt, 0, this.elapsedTotal, false, false);
-      this.flashlight.intensity = 15;
+      this.flashlight.color.setHex(0xffe7c2);
+      this.flashlight.intensity = 22;
       this.flashlight.position.set(2.85 + orbitA * 0.5, 1.62, -7.65);
       this.flashlightTarget.position.set(2.8, 1.58, -9.75);
       return;
@@ -663,7 +816,7 @@ export class MoscowEscape3DEngine {
       let shakeY = 0;
       let roll = 0;
       let lookY = 1.56;
-      let lightColor = 0xfff1cc;
+      let lightColor = 0xffe7c2;
       let lightIntensity = 18;
       let stage: 0 | 1 | 2 | 3 = 1;
 
@@ -991,7 +1144,8 @@ export class MoscowEscape3DEngine {
       if (moving) {
         const nf = fwd / Math.max(1, mag);
         const ns = strafe / Math.max(1, mag);
-        const speed = this.crouching ? CROUCH_SPEED : WALK_SPEED;
+        const baseSpeed = this.crouching ? CROUCH_SPEED : WALK_SPEED;
+        const speed = this.admin.fastMove ? baseSpeed * 2.2 : baseSpeed;
         const sinY = Math.sin(this.yaw);
         const cosY = Math.cos(this.yaw);
         // Forward is (-sinY, -cosY), right is (cosY, -sinY)
@@ -1006,10 +1160,10 @@ export class MoscowEscape3DEngine {
         if (this.stepTimer <= 0) {
           this.stepTimer = this.crouching ? 0.56 : 0.36;
           horrorAudio.playPlayerStep(this.crouching);
-          // Footsteps alert Andrey only when close (and muffled by walls!)
-          if (!this.crouching && this.spawnGraceTimer <= 0) {
+          // Footsteps alert Andrey only when close (crouching is completely silent!)
+          if (!this.crouching && !this.admin.godMode && this.spawnGraceTimer <= 0) {
             const dStep = Math.hypot(this.px - this.ax, this.pz - this.az);
-            const hearingRange = this.hasWallBetween(this.ax, this.az, this.px, this.pz) ? 2.6 : 4.8;
+            const hearingRange = this.hasWallBetween(this.ax, this.az, this.px, this.pz) ? 1.8 : 3.6;
             if (dStep < hearingRange) {
               this.alertAndrey(this.px, this.pz, 'heard');
             }
@@ -1032,13 +1186,13 @@ export class MoscowEscape3DEngine {
     }
 
     // Update Flashlight SpotLight aligned with camera forward
-    this.flashlight.intensity = this.flashlightOn ? 18 : 0;
+    this.flashlight.intensity = this.flashlightOn ? 30 : 0;
     this.flashlight.position.copy(this.camera.position);
     this.camera.getWorldDirection(_vec3A);
     this.flashlightTarget.position.copy(this.camera.position).addScaledVector(_vec3A, 6);
 
-    // Check Victory (stepped outside courtyard gate z > 25.8!)
-    if (this.pz > 25.8) {
+    // Check Victory (stepped outside courtyard gate z > 25.8 — ignored in noclip/god inspector mode so user can inspect metro area!)
+    if (this.pz > 25.8 && !this.admin.godMode && !this.admin.noclip) {
       this.triggerEnding('metro');
       return;
     }
@@ -1065,6 +1219,11 @@ export class MoscowEscape3DEngine {
   private tryMovePlayer(dx: number, dz: number): void {
     const nx = this.px + dx;
     const nz = this.pz + dz;
+    if (this.admin.noclip) {
+      this.px = Math.max(-55, Math.min(55, nx));
+      this.pz = Math.max(-55, Math.min(55, nz));
+      return;
+    }
     if (!this.collidesAt(nx, nz, PLAYER_RADIUS)) {
       this.px = nx;
       this.pz = nz;
@@ -1091,7 +1250,9 @@ export class MoscowEscape3DEngine {
       this.currentInteract = {
         prompt: {
           id: 'exit_hide',
-          label: this.hidingSpot.label === 'шкаф' ? 'Вылезти из шкафа' : 'Вылезти из-под кровати',
+          label: this.hidingSpot.label.includes('кровать')
+            ? 'Вылезти из-под кровати'
+            : `Вылезти (${this.hidingSpot.label})`,
           actionType: 'hide',
         },
         exec: () => this.interact(),
@@ -1303,7 +1464,7 @@ export class MoscowEscape3DEngine {
           return;
         }
         horrorAudio.playLockedRattle();
-        this.showBanner('Нужен Чип домофона (щиток в подъезде)');
+        this.showBanner('Нужен Чип домофона (в кв. 46 у тёти Гали!)');
         return;
       }
     }
@@ -1312,7 +1473,7 @@ export class MoscowEscape3DEngine {
     d.targetAngle = d.open ? d.openAngle : 0;
     horrorAudio.playDoorCreak(d.open);
 
-    if (Math.hypot(d.worldCenter.x - this.ax, d.worldCenter.z - this.az) < 8.5) {
+    if (Math.hypot(d.worldCenter.x - this.ax, d.worldCenter.z - this.az) < 5.2) {
       this.alertAndrey(d.worldCenter.x, d.worldCenter.z, 'heard');
     }
   }
@@ -1344,19 +1505,19 @@ export class MoscowEscape3DEngine {
   }
 
   private canSeePlayer(): boolean {
-    if (this.hidingSpot || this.spawnGraceTimer > 0) return false;
+    if (this.hidingSpot || this.admin.godMode || this.spawnGraceTimer > 0) return false;
     const dx = this.px - this.ax;
     const dz = this.pz - this.az;
     const dist = Math.hypot(dx, dz);
-    const maxSight = this.crouching ? 5.8 : 8.4;
+    const maxSight = this.crouching ? 4.4 : 6.8;
     if (dist > maxSight) return false;
 
-    // Exact forward field-of-view cone when not already chasing (unless practically touching)
-    if (this.aState !== 'CHASE' && dist > 1.45) {
+    // Fairer forward field-of-view cone when not already chasing (sneaking past behind works!)
+    if (this.aState !== 'CHASE' && dist > 1.25) {
       const fwdX = Math.sin(this.aYaw);
       const fwdZ = Math.cos(this.aYaw);
       const dot = (dx / dist) * fwdX + (dz / dist) * fwdZ;
-      if (dot < 0.2) return false;
+      if (dot < 0.34) return false;
     }
 
     // Exact analytical slab intersection against every active wall & closed door
@@ -1462,6 +1623,12 @@ export class MoscowEscape3DEngine {
   }
 
   private updateAndreyAI(dt: number): void {
+    if (this.admin.freezeAndrey) {
+      this.andrey.root.position.set(this.ax, 0, this.az);
+      this.andrey.root.rotation.y = this.aYaw;
+      this.andrey.updateAnimation(dt, 0, this.elapsedTotal, false, true);
+      return;
+    }
     this.lineCooldown = Math.max(0, this.lineCooldown - dt);
     this.chaseCooldown = Math.max(0, this.chaseCooldown - dt);
     this.pathRecalcTimer = Math.max(0, this.pathRecalcTimer - dt);
@@ -1476,10 +1643,10 @@ export class MoscowEscape3DEngine {
         this.showAndreyLine(pick(ANDREY_LINES_CHASE), 'chase');
       }
       this.investigateTarget.set(this.px, 0, this.pz);
-      this.chaseCooldown = 3.2;
+      this.chaseCooldown = 2.2;
     } else if (this.aState === 'CHASE' && this.chaseCooldown <= 0) {
       this.aState = 'SEARCH';
-      this.searchTimer = 4.0;
+      this.searchTimer = 3.2;
       this.navPath = [];
     }
 
@@ -1488,31 +1655,37 @@ export class MoscowEscape3DEngine {
     let moveSpeed = 0;
 
     if (this.aState === 'PATROL') {
-      const wp = this.world.patrolPoints[this.patrolIdx];
-      finalGoalX = wp.x;
-      finalGoalZ = wp.z;
-      moveSpeed = 1.5 + (this.day - 1) * 0.2;
-      if (Math.hypot(wp.x - this.ax, wp.z - this.az) < 0.72) {
-        this.advancePatrolIndex();
-        const nextWp = this.world.patrolPoints[this.patrolIdx];
-        finalGoalX = nextWp.x;
-        finalGoalZ = nextWp.z;
-      } else if (this.navPath.length === 0 && this.pathRecalcTimer <= 0) {
-        this.navPath = this.computeNavPath(finalGoalX, finalGoalZ);
-        if (this.navPath.length === 0) this.advancePatrolIndex();
-        this.pathRecalcTimer = 0.8;
+      if (this.patrolPauseTimer > 0) {
+        this.patrolPauseTimer -= dt;
+        moveSpeed = 0;
+      } else {
+        const wp = this.world.patrolPoints[this.patrolIdx];
+        finalGoalX = wp.x;
+        finalGoalZ = wp.z;
+        moveSpeed = 1.18 + (this.day - 1) * 0.12;
+        if (Math.hypot(wp.x - this.ax, wp.z - this.az) < 0.72) {
+          this.advancePatrolIndex();
+          this.patrolPauseTimer = 1.6 + Math.random() * 0.8;
+          const nextWp = this.world.patrolPoints[this.patrolIdx];
+          finalGoalX = nextWp.x;
+          finalGoalZ = nextWp.z;
+        } else if (this.navPath.length === 0 && this.pathRecalcTimer <= 0) {
+          this.navPath = this.computeNavPath(finalGoalX, finalGoalZ);
+          if (this.navPath.length === 0) this.advancePatrolIndex();
+          this.pathRecalcTimer = 0.8;
+        }
       }
       if (this.lineCooldown <= 0) {
-        this.lineCooldown = 12 + Math.random() * 6;
+        this.lineCooldown = 13 + Math.random() * 7;
         this.showAndreyLine(pick(ANDREY_LINES_PATROL), 'patrol');
       }
     } else if (this.aState === 'INVESTIGATE') {
       finalGoalX = this.investigateTarget.x;
       finalGoalZ = this.investigateTarget.z;
-      moveSpeed = 1.88;
+      moveSpeed = 1.45;
       if (Math.hypot(finalGoalX - this.ax, finalGoalZ - this.az) < 1.05) {
         this.aState = 'SEARCH';
-        this.searchTimer = 3.6;
+        this.searchTimer = 2.8;
         this.navPath = [];
       } else if (this.navPath.length === 0 && this.pathRecalcTimer <= 0) {
         this.navPath = this.computeNavPath(finalGoalX, finalGoalZ);
@@ -1525,7 +1698,7 @@ export class MoscowEscape3DEngine {
     } else if (this.aState === 'CHASE') {
       finalGoalX = this.investigateTarget.x;
       finalGoalZ = this.investigateTarget.z;
-      moveSpeed = 2.38 + (this.day - 1) * 0.22;
+      moveSpeed = 1.98 + (this.day - 1) * 0.16;
       if (this.hasClearWalkLine(this.ax, this.az, finalGoalX, finalGoalZ)) {
         this.navPath = [this.investigateTarget.clone()];
       } else if (this.pathRecalcTimer <= 0) {
@@ -1537,6 +1710,7 @@ export class MoscowEscape3DEngine {
       if (this.searchTimer <= 0) {
         this.aState = 'PATROL';
         this.advancePatrolIndex();
+        this.patrolPauseTimer = 0.6;
       }
     }
 
@@ -1626,13 +1800,14 @@ export class MoscowEscape3DEngine {
 
     this.andrey.root.position.set(this.ax, 0, this.az);
     this.andrey.root.rotation.y = this.aYaw;
-    this.andrey.updateAnimation(dt, moveSpeed, this.elapsedTotal, this.aState === 'CHASE', this.aState === 'SEARCH');
+    this.andrey.updateAnimation(dt, moveSpeed, this.elapsedTotal, this.aState === 'CHASE', this.aState === 'SEARCH' || this.patrolPauseTimer > 0);
 
-    // Check catch! Require clear line of sight (no grabbing through walls/doors) & grace period expired
+    // Check catch! Require clear line of sight (no grabbing through walls/doors) & grace period expired & godMode off
     if (
       !this.hidingSpot &&
+      !this.admin.godMode &&
       this.spawnGraceTimer <= 0 &&
-      distToPlayer < 0.96 &&
+      distToPlayer < 0.85 &&
       this.pz < 25.0 &&
       !this.hasWallBetween(this.ax, this.az, this.px, this.pz)
     ) {
@@ -1698,18 +1873,20 @@ export class MoscowEscape3DEngine {
 
   private getCurrentZoneName(): string {
     if (this.pz >= 9.5) return 'Двор · Текстильщики';
+    if (this.pz >= 0 && this.px < -5.5) return 'Кв. 46 · Тётя Галя';
+    if (this.pz >= 0 && this.px > 5.5) return 'Кв. 48 · Саша';
     if (this.pz >= 0) return 'Подъезд';
-    if (this.px < -1.5 && this.pz < -7) return 'Спальня';
-    if (this.px < -1.5) return 'Кухня';
-    if (this.pz < -7) return 'Гостиная';
-    return 'Прихожая';
+    if (this.px < -1.5 && this.pz < -7) return 'Спальня (кв. 47)';
+    if (this.px < -1.5) return 'Кухня (кв. 47)';
+    if (this.pz < -7) return 'Гостиная (кв. 47)';
+    return 'Прихожая (кв. 47)';
   }
 
   private getObjectiveText(): string {
     if (!this.hasItem('aptKey')) return 'Найди Ключ от квартиры в спальне';
-    if (!this.hasItem('cutters')) return 'Найди Кусачки на кухне';
+    if (!this.hasItem('cutters')) return 'Найди Кусачки на кухне (есть дверь из спальни!)';
     if (!this.locks.aptChainCut) return 'Открой входную дверь кв. 47';
-    if (!this.hasItem('intercomChip')) return 'Найди Чип домофона в подъезде (щиток)';
+    if (!this.hasItem('intercomChip')) return 'Найди Чип домофона у тёти Гали (кв. 46)';
     if (!this.locks.intercomUnlocked) return 'Открой дверь подъезда (домофон VIZIT)';
     return 'Беги к фиолетовому знаку метро «Текстильщики»!';
   }
@@ -1756,6 +1933,7 @@ export class MoscowEscape3DEngine {
       endingId: this.endingId,
       unlockedEndings: this.unlockedEndings,
       soundEnabled: this.soundEnabled,
+      admin: { ...this.admin },
     });
   }
 
@@ -1768,6 +1946,9 @@ export class MoscowEscape3DEngine {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.clearInputs);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    this.disposeModels();
+    this.dustPoints?.geometry.dispose();
+    (this.dustPoints?.material as THREE.Material | undefined)?.dispose();
     this.textures.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();

@@ -104,7 +104,39 @@ export interface Game3DSnapshot {
   endingId: EndingId | null;
   unlockedEndings: EndingId[];
   soundEnabled: boolean;
+  admin: AdminState;
 }
+
+export interface AdminState {
+  godMode: boolean;
+  freezeAndrey: boolean;
+  noclip: boolean;
+  fastMove: boolean;
+  brightMode: boolean;
+}
+
+export type TeleportZoneId =
+  | 'bedroom'
+  | 'kitchen'
+  | 'living'
+  | 'hallway'
+  | 'stairwell'
+  | 'apt46'
+  | 'apt48'
+  | 'yard'
+  | 'metro';
+
+export const TELEPORT_ZONES: Array<{ id: TeleportZoneId; label: string }> = [
+  { id: 'bedroom', label: 'Спальня' },
+  { id: 'kitchen', label: 'Кухня' },
+  { id: 'living', label: 'Гостиная' },
+  { id: 'hallway', label: 'Прихожая' },
+  { id: 'stairwell', label: 'Подъезд' },
+  { id: 'apt46', label: 'Кв. 46 (Галя)' },
+  { id: 'apt48', label: 'Кв. 48 (Саша)' },
+  { id: 'yard', label: 'Двор / машины' },
+  { id: 'metro', label: 'У ворот' },
+];
 
 export const ANDREY_LINES_PATROL: string[] = [
   'Где ты тут спрятался... Чай остывает!',
@@ -116,6 +148,9 @@ export const ANDREY_LINES_PATROL: string[] = [
   'Да ладно, сейчас «Поле Чудес» включим и посидим.',
   'Потерял чек... Надеюсь, ты его не видел.',
   'Я тебе даже тапочки выдал! А ты бежать!',
+  'Только к тёте Гале в 46-ю не ходи — она опять меня критикует.',
+  'Саша в 48-й всё в свой тетрис играет, а мог бы пальто оценить.',
+  'На улице сыро, а я и под дождём в твиде красивый.',
 ];
 
 export const ANDREY_LINES_CHASE: string[] = [
@@ -131,6 +166,7 @@ export const ANDREY_LINES_INVESTIGATE: string[] = [
   'Эй! Ты холодильником хлопнул?!',
   'Лифт снова сломался? Ему ж сорок лет...',
   'Что там грохнуло? Только вазу не разбей!',
+  'Тётя Галя, это вы там дверью хлопаете?',
 ];
 
 export const ANDREY_LINES_CAUGHT: string[] = [

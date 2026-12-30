@@ -25,90 +25,115 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
   const root = new THREE.Group();
   root.name = 'Andrey';
 
-  const tweedMat = new THREE.MeshStandardMaterial({
+  const tweedMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: textures.andreyTweed || undefined,
-    roughness: 0.92,
-    metalness: 0.04,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.9,
+    metalness: 0.02,
+    sheen: 0.45,
+    sheenRoughness: 0.78,
+    sheenColor: new THREE.Color(0x52607a),
   });
   if (!textures.andreyTweed) {
     tweedMat.color.setHex(0x232d42);
   }
 
-  const tweedDarkMat = new THREE.MeshStandardMaterial({
+  const tweedDarkMat = new THREE.MeshPhysicalMaterial({
     color: 0x1c2436,
     map: textures.andreyTweed || undefined,
-    roughness: 0.95,
-    metalness: 0.03,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.92,
+    metalness: 0.02,
+    sheen: 0.38,
+    sheenRoughness: 0.82,
+    sheenColor: new THREE.Color(0x3a465c),
   });
 
-  const shirtMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f0eb,
-    roughness: 0.72,
+  const shirtMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe6e3dc,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughness: 0.78,
     metalness: 0.0,
+    sheen: 0.25,
+    sheenRoughness: 0.7,
   });
 
-  const tieMat = new THREE.MeshStandardMaterial({
-    color: 0x9b2029,
-    roughness: 0.45,
-    metalness: 0.06,
+  const tieMat = new THREE.MeshPhysicalMaterial({
+    color: 0x8a1a22,
+    roughness: 0.36,
+    metalness: 0.08,
+    sheen: 0.55,
+    sheenRoughness: 0.38,
+    sheenColor: new THREE.Color(0xd14b54),
   });
 
-  const trousersMat = new THREE.MeshStandardMaterial({
-    color: 0x171d2c,
+  const trousersMat = new THREE.MeshPhysicalMaterial({
+    color: 0x151b29,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
     roughness: 0.88,
-    metalness: 0.04,
+    metalness: 0.03,
+    sheen: 0.28,
+    sheenRoughness: 0.8,
   });
 
-  const shoeMat = new THREE.MeshStandardMaterial({
-    color: 0x141518,
-    roughness: 0.34,
-    metalness: 0.16,
+  const shoeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x121316,
+    roughness: 0.28,
+    metalness: 0.15,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.2,
   });
 
   // Warm fair skin matched directly to Andrey's photo cheeks/neck
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xdcb6a3,
-    roughness: 0.76,
+    color: 0xd4ad99,
+    roughness: 0.62,
     metalness: 0.0,
   });
 
   // Ash-brown hair matched to Andrey's real photo hair
   const hairMat = new THREE.MeshStandardMaterial({
-    color: 0x57473a,
-    roughness: 0.88,
+    color: 0x4d3e32,
+    roughness: 0.82,
     metalness: 0.0,
   });
 
   const hairLightMat = new THREE.MeshStandardMaterial({
-    color: 0x705c4c,
-    roughness: 0.85,
+    color: 0x665344,
+    roughness: 0.78,
     metalness: 0.0,
   });
 
   const buttonMat = new THREE.MeshStandardMaterial({
     color: 0x6f7782,
-    roughness: 0.52,
-    metalness: 0.28,
+    roughness: 0.38,
+    metalness: 0.42,
   });
 
   const silverPinMat = new THREE.MeshStandardMaterial({
     color: 0xdce4ee,
-    roughness: 0.18,
-    metalness: 0.92,
+    roughness: 0.15,
+    metalness: 0.95,
   });
 
-  // Soft contact shadow directly under Andrey's shoes
-  const shadowGeo = new THREE.CircleGeometry(0.46, 20);
+  // Soft radial contact shadow directly under Andrey's shoes
+  const shadowGeo = new THREE.PlaneGeometry(1.18, 1.18);
   const shadowMat = new THREE.MeshBasicMaterial({
-    color: 0x000000,
+    map: textures.contactShadow,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.68,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
   });
   const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
   shadowDisc.rotation.x = -Math.PI / 2;
-  shadowDisc.position.y = 0.015;
+  shadowDisc.position.y = 0.016;
   root.add(shadowDisc);
 
   // ---- LEGS & DRESS SHOES ----
@@ -319,10 +344,10 @@ export function createAndreyModel(textures: MoscowTextureSet): AndreyRig {
       map: textures.andreyFace,
       emissive: 0xffffff,
       emissiveMap: textures.andreyFace,
-      emissiveIntensity: 0.26, // Keeps eyes & features crisp and recognizable even in dim rooms
+      emissiveIntensity: 0.11, // Subtle readability while letting real moody shadows sculpt his face!
       transparent: true,
       alphaTest: 0.08,
-      roughness: 0.68,
+      roughness: 0.58,
       metalness: 0.0,
       side: THREE.FrontSide,
     });

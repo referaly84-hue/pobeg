@@ -5,6 +5,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Shield,
   Smartphone,
   Trophy,
   Volume2,
@@ -12,10 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { AdminPanel } from './components/AdminPanel';
 import { MobileControls3D } from './components/MobileControls3D';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { MoscowEscape3DEngine } from './game3d/engine';
-import { EndingId, ENDINGS_META, Game3DSnapshot } from './game3d/types';
+import { AdminState, EndingId, ENDINGS_META, Game3DSnapshot } from './game3d/types';
 
 const ENDING_ORDER: EndingId[] = ['metro', 'receipt', 'shawarma', 'caught'];
 
@@ -44,7 +46,7 @@ const INITIAL_SNAP: Game3DSnapshot = {
   statusBanner: null,
   lorePopup: null,
   notesFound: 0,
-  notesTotal: 3,
+  notesTotal: 5,
   andreyLine: null,
   caughtFlash: false,
   caughtStage: 0,
@@ -55,6 +57,13 @@ const INITIAL_SNAP: Game3DSnapshot = {
   endingId: null,
   unlockedEndings: [],
   soundEnabled: true,
+  admin: {
+    godMode: false,
+    freezeAndrey: false,
+    noclip: false,
+    fastMove: false,
+    brightMode: false,
+  },
 };
 
 function formatTime(sec: number): string {
@@ -99,6 +108,18 @@ export default function App() {
   const [contextLost, setContextLost] = useState(false);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
   const [rotateDismissed, setRotateDismissed] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        setAdminOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const checkOrientation = () => {
@@ -180,6 +201,23 @@ export default function App() {
         onPointerMove={handleDesktopPointerMove}
         onPointerUp={handleDesktopPointerUp}
         onPointerLeave={handleDesktopPointerUp}
+      />
+
+      {/* Lightweight cinematic vignette & ultra-subtle static film grain (zero backdrop-filter!) */}
+      <div
+        className="pointer-events-none fixed inset-0 z-[5]"
+        style={{
+          background:
+            'radial-gradient(ellipse at center, transparent 48%, rgba(5, 7, 14, 0.52) 100%)',
+        }}
+      />
+      <div
+        className="pointer-events-none fixed inset-0 z-[5] opacity-[0.04]"
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E\")",
+          backgroundRepeat: 'repeat',
+        }}
       />
 
       {/* Red tension vignette when Andrey chases or gets close */}
@@ -369,8 +407,21 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Right: Sound + Pause */}
+              {/* Right: Admin + Sound + Pause */}
               <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAdminOpen((v) => !v)}
+                  aria-label="Админ-панель"
+                  className={`h-10 px-2.5 flex items-center gap-1 rounded-xl border text-xs font-bold cursor-pointer ${
+                    adminOpen || snap.admin.godMode || snap.admin.freezeAndrey || snap.admin.noclip
+                      ? 'bg-amber-400/22 border-amber-300/65 text-amber-200'
+                      : 'bg-[#141320]/82 border-white/12 text-white hover:bg-[#232036]'
+                  }`}
+                >
+                  <Shield className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">Админ</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => engineRef.current?.toggleSound()}
@@ -390,6 +441,16 @@ export default function App() {
               </div>
             </div>
           </div>
+
+          <AdminPanel
+            open={adminOpen}
+            admin={snap.admin}
+            onClose={() => setAdminOpen(false)}
+            onToggleFlag={(key: keyof AdminState) => engineRef.current?.toggleAdminFlag(key)}
+            onTeleport={(zone) => engineRef.current?.adminTeleport(zone)}
+            onUnlockDoors={() => engineRef.current?.adminUnlockAllDoors()}
+            onGiveAllItems={() => engineRef.current?.adminGiveAllItems()}
+          />
 
           {snap.hidingLabel && (
             <div className="pointer-events-none fixed bottom-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-xl bg-[#141320]/88 border border-sky-400/35 px-4 py-1.5 text-xs font-bold text-sky-200 whitespace-nowrap">

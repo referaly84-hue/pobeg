@@ -122,6 +122,8 @@ export default defineConfig(() => {
         'lucide-react',
         'three',
         'three/addons/environments/RoomEnvironment.js',
+        'three/addons/loaders/GLTFLoader.js',
+        'three/addons/loaders/FBXLoader.js',
       ],
     },
     resolve: {
