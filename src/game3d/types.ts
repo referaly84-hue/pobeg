@@ -127,6 +127,13 @@ export type TeleportZoneId =
   | 'apt48'
   | 'apt49'
   | 'apt50'
+  | 'apt51'
+  | 'apt52'
+  | 'apt53'
+  | 'apt54'
+  | 'apt55'
+  | 'apt56'
+  | 'apt57'
   | 'yard'
   | 'metro';
 
@@ -142,6 +149,13 @@ export const TELEPORT_ZONES: Array<{ id: TeleportZoneId; label: string }> = [
   { id: 'apt48', label: 'Кв. 48 (Саша)' },
   { id: 'apt49', label: 'Кв. 49 (Модерн)' },
   { id: 'apt50', label: 'Кв. 50 (Студия)' },
+  { id: 'apt51', label: 'Кв. 51 (Бригант.)' },
+  { id: 'apt52', label: 'Кв. 52 (Винный)' },
+  { id: 'apt53', label: 'Кв. 53 (Паркет)' },
+  { id: 'apt54', label: 'Кв. 54 (Айтишн.)' },
+  { id: 'apt55', label: 'Кв. 55 (Лофт)' },
+  { id: 'apt56', label: 'Кв. 56 (Уют 01)' },
+  { id: 'apt57', label: 'Кв. 57 (Студ. 5)' },
   { id: 'yard', label: 'Двор / машины' },
   { id: 'metro', label: 'У ворот' },
 ];

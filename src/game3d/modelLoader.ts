@@ -28,6 +28,30 @@ function groundAndScale(obj: THREE.Object3D, targetMaxDim: number): THREE.Box3 {
   return new THREE.Box3().setFromObject(obj);
 }
 
+function fitApartmentInRoom(
+  obj: THREE.Object3D,
+  maxW: number,
+  maxD: number,
+  targetH: number
+): THREE.Box3 {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const sx = Math.max(size.x, 0.001);
+  const sy = Math.max(size.y, 0.001);
+  const sz = Math.max(size.z, 0.001);
+  const sXZ = Math.min(maxW / sx, maxD / sz);
+  const sY = Math.max(sXZ, Math.min(targetH / sy, sXZ * 1.38));
+  obj.scale.set(sXZ, sY, sXZ);
+  obj.updateMatrixWorld(true);
+  const scaledBox = new THREE.Box3().setFromObject(obj);
+  const center = scaledBox.getCenter(new THREE.Vector3());
+  obj.position.x -= center.x;
+  obj.position.z -= center.z;
+  obj.position.y -= scaledBox.min.y;
+  return new THREE.Box3().setFromObject(obj);
+}
+
 function tuneMeshShadowsAndAniso(obj: THREE.Object3D, castShadow: boolean, maxAniso: number): void {
   obj.traverse((child) => {
     if (child instanceof THREE.Mesh) {
@@ -772,7 +796,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         }),
         [
           { x: 0.15, y: 0.88, z: -12.36, size: 0.32, rotY: 0.05 },
-          { x: -13.52, y: 0.93, z: -4.65, size: 0.34, rotY: Math.PI * 0.5 },
+          { x: -13.52, y: 0.93, z: -5.8, size: 0.34, rotY: Math.PI * 0.5 },
         ]
       );
 
@@ -905,6 +929,74 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         // Graceful no-op fallback
       }
     );
+
+    // 19. All 7 additional uploaded apartment interiors (кв. 51–57)!
+    const aptSpecs: Array<{
+      url: string;
+      x: number;
+      z: number;
+      maxW: number;
+      maxD: number;
+      targetH: number;
+      rotX?: number;
+      rotY?: number;
+    }> = [
+      // Кв. 51 «Бригантина» (source GLB is Z-up!)
+      { url: '/models/apt_brigantina.glb', x: -25.5, z: 4.5, maxW: 9.4, maxD: 7.4, targetH: 2.75, rotX: -Math.PI * 0.5 },
+      // Кв. 52 «Винный шкаф» (.3ds)
+      { url: '/models/apt_3ds_28dc.glb', x: -18.5, z: -3.5, maxW: 7.4, maxD: 7.2, targetH: 2.7 },
+      // Кв. 53 «Паркетная» (.3ds)
+      { url: '/models/apt_3ds_c473.glb', x: -27.5, z: -3.5, maxW: 9.0, maxD: 7.2, targetH: 2.8, rotY: Math.PI * 0.5 },
+      // Кв. 54 «Айтишник» (.obj)
+      { url: '/models/apt_8_pc.glb', x: 27.5, z: 4.5, maxW: 9.4, maxD: 7.2, targetH: 2.75 },
+      // Кв. 55 «Лофт с кухней» (glTF, 493k -> 38k QEM tris, 42 textures)
+      { url: '/models/apt_gltf_662.glb', x: 19.5, z: -3.5, maxW: 9.4, maxD: 7.2, targetH: 2.8 },
+      // Кв. 56 «Уют 01» (.3ds)
+      { url: '/models/apt_3ds_01.glb', x: 29.5, z: -3.5, maxW: 9.4, maxD: 7.2, targetH: 2.75 },
+      // Кв. 57 «Студия 5» (.obj)
+      { url: '/models/apt_5.glb', x: -35.5, z: 4.5, maxW: 9.4, maxD: 7.2, targetH: 2.75 },
+    ];
+
+    for (const spec of aptSpecs) {
+      gltfLoader.load(
+        spec.url,
+        (gltf) => {
+          if (ctx.disposed()) {
+            disposeObject(gltf.scene);
+            return;
+          }
+          const apt = gltf.scene;
+          tuneMeshShadowsAndAniso(apt, false, ctx.maxAniso);
+          apt.traverse((ch) => {
+            if (!(ch instanceof THREE.Mesh)) return;
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            for (const m of mats) {
+              if (!m) continue;
+              m.side = THREE.DoubleSide;
+              const nm = m.name.toLowerCase();
+              if (nm.includes('glass') || nm.includes('window') || nm.includes('steklo')) {
+                m.transparent = true;
+                m.depthWrite = false;
+                if ('opacity' in m && typeof m.opacity === 'number' && m.opacity > 0.5) {
+                  m.opacity = 0.32;
+                }
+              }
+            }
+          });
+          const holder = new THREE.Group();
+          holder.add(apt);
+          if (spec.rotX) apt.rotation.x = spec.rotX;
+          if (spec.rotY) apt.rotation.y = spec.rotY;
+          fitApartmentInRoom(apt, spec.maxW, spec.maxD, spec.targetH);
+          holder.position.set(spec.x, 0.01, spec.z);
+          register(holder);
+        },
+        undefined,
+        () => {
+          // Graceful no-op fallback
+        }
+      );
+    }
   }
 
   return () => {

@@ -33,13 +33,17 @@
 | `soviet_furniture_pack/` (`model4`) | `public/models/model4/*.fbx` | Люстра, чайник, радио и дисковый телефон |
 | `tovar-eda` | `public/models/tovar_eda.glb` | 18 товаров 2000-х |
 
-## `archive_3ds/` — дополнительные `.3ds` модели (требуют конвертации в `.glb`/`.fbx`)
-- `01.zip`, `04.zip`, `1.zip`, `2.zip`, `3.zip`, `4.zip`, `5 (1).zip`, `28dc5eb4...zip`, `abee89d3...zip`, `b81e72a2...zip`, `c473c3d7...zip` — старый формат Autodesk `.3ds`, браузер напрямую не читает.
+## `archive_3ds/` — дополнительные `.3ds` модели (3D-квартиры, подключены ключевые)
+- Подключены после QEM-оптимизации: `28dc5eb4...zip` → `public/models/apt_3ds_28dc.glb` (**кв. 52**), `c473c3d7...zip` → `public/models/apt_3ds_c473.glb` (**кв. 53**), `01.zip` → `public/models/apt_3ds_01.glb` (**кв. 56**).
+- Остальные `.3ds` архивы (`04.zip`, `1.zip`, `2.zip`, `3.zip`, `4.zip`, `5 (1).zip`, `abee89...zip`, `b81e72...zip`) оставлены в резерве, чтобы не перегружать загрузку в браузере.
 
-## `archive_apartments/` — дополнительные интерьеры/проекты (не подключены, чтобы не перегружать сцену)
-- `b42763dc...glb` (23 МБ, чистый PBR) и `3c4e9d25...glb` (дубль со старым `pbrSpecularGlossiness`).
-- `662b6ae4...zip` (162-мешевый glTF) и `d866747c...zip` (ArchiCAD `.kmz`).
-- `3 (1).zip`, `5.zip`, `8.zip`, `81cfc5b5...zip` (вложенные архивы проектов / `.rar`).
+## `archive_apartments/` — дополнительные интерьеры/проекты (подключены 5 разных квартир)
+- `b42763dc...glb` → `public/models/modern_apt.glb` (**кв. 49 «Евроремонт»**).
+- `3 (1).zip` (`Василий бригантина.obj`) → `public/models/apt_brigantina.glb` (**кв. 51 «Бригантина»**).
+- `8.zip` (`Проект.obj`) → `public/models/apt_8_pc.glb` (**кв. 54 «Айтишник»**).
+- `662b6ae4...zip` (162-мешевый glTF, 493k → 38k QEM, 42 текстуры) → `public/models/apt_gltf_662.glb` (**кв. 55 «Лофт с кухней»**).
+- `5.zip` (`Проект.obj`) → `public/models/apt_5.glb` (**кв. 57 «Студия 5»**).
+- Не подключались: `3c4e9d25...glb` (дубль со старым `pbrSpecularGlossiness`), `81cfc5b5...zip` (внутри `.rar`, нет `unrar`), `d866747c...zip` (тяжёлый ArchiCAD `.kmz`).
 
 ## `textures_only/` — только текстуры без 3D-геометрии
 - `model6_zap/`, `model8_food/`, `model9_bus_stop/`, `model10_lada18/`, `modeks2_retro/`

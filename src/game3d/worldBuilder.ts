@@ -1326,13 +1326,18 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   n44Ceil.rotation.x = Math.PI / 2;
   n44Ceil.position.set(-10.75, WALL_H, -3.5);
   scene.add(n44Ceil);
-  addBoxWall(-14.5, -3.5, WT, 8.2, n44WallMat);
+  // West wall of кв. 44 with doorway to кв. 52 (Винный шкаф, z: -4.2..-2.8)
+  addBoxWall(-14.5, -5.85, WT, 3.3, n44WallMat);
+  addBoxWall(-14.5, -3.5, WT, 1.4, n44WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(-14.5, -1.15, WT, 3.3, n44WallMat);
+  addDoorTrim(-14.5, -3.5, 1.4, 'z');
+  addSwingDoor('door_apt52', 'Квартира 52 (Винный шкаф)', -14.5, -4.2, 1.4, 'z', -Math.PI * 0.56, woodDarkMat);
   addBoxWall(-10.75, -7.5, 7.7, WT, n44WallMat);
   addBoxWall(-13.5, 0.5, 2.2, WT, n44WallMat); // closes south-west stub next to doorway
   addCeilingLamp(-10.75, -3.5, 0xffd599, 20, 14, false, WALL_H, false);
-  // Workshop bench, tool rack, vintage armchair, rug, cardboard boxes & hiding locker
-  addDecor(-13.55, 0.44, -3.8, 0.9, 0.88, 2.8, woodDarkMat, true);
-  addDecor(-13.55, 0.9, -3.8, 0.96, 0.06, 2.9, woodLightMat, false);
+  // Workshop bench (shifted north to leave doorway to кв. 52 wide open!), tool rack, vintage armchair & locker
+  addDecor(-13.55, 0.44, -5.8, 0.9, 0.88, 2.0, woodDarkMat, true);
+  addDecor(-13.55, 0.9, -5.8, 0.96, 0.06, 2.1, woodLightMat, false);
   addDecor(-10.2, 0.95, -6.95, 2.4, 1.9, 0.55, metalMat, true);
   addDecor(-10.2, 1.35, -6.82, 1.9, 0.4, 0.35, booksMat, false);
   addDecor(-8.2, 0.3, -5.6, 1.0, 0.6, 0.9, sofaMat, true);
@@ -1373,7 +1378,12 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   n45Ceil.rotation.x = Math.PI / 2;
   n45Ceil.position.set(-16.5, WALL_H, 4.5);
   scene.add(n45Ceil);
-  addBoxWall(-20.5, 4.5, WT, 8.2, n45WallMat);
+  // West wall of кв. 45 with doorway to кв. 51 (Бригантина, z: 4.4..5.8)
+  addBoxWall(-20.5, 2.45, WT, 3.9, n45WallMat);
+  addBoxWall(-20.5, 5.1, WT, 1.4, n45WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(-20.5, 7.15, WT, 2.7, n45WallMat);
+  addDoorTrim(-20.5, 5.1, 1.4, 'z');
+  addSwingDoor('door_apt51', 'Квартира 51 (Бригантина)', -20.5, 4.4, 1.4, 'z', -Math.PI * 0.56, woodLightMat);
   addBoxWall(-16.5, 0.5, 8.2, WT, n45WallMat);
   addBoxWall(-16.5, 8.5, 8.2, WT, n45WallMat);
   addCeilingLamp(-16.5, 4.5, 0xffd28c, 22, 16, false, WALL_H, false);
@@ -1398,7 +1408,12 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   n49Ceil.rotation.x = Math.PI / 2;
   n49Ceil.position.set(17.5, WALL_H + 0.15, 4.5);
   scene.add(n49Ceil);
-  addBoxWall(22.5, 4.5, WT, 8.2, n49WallMat);
+  // East wall of кв. 49 with doorway to кв. 54 (Айтишник, z: 4.4..5.8)
+  addBoxWall(22.5, 2.45, WT, 3.9, n49WallMat);
+  addBoxWall(22.5, 5.1, WT, 1.4, n49WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(22.5, 7.15, WT, 2.7, n49WallMat);
+  addDoorTrim(22.5, 5.1, 1.4, 'z');
+  addSwingDoor('door_apt54', 'Квартира 54 (Айтишник)', 22.5, 4.4, 1.4, 'z', Math.PI * 0.56, whiteEnamelMat);
   addBoxWall(17.5, 0.5, 10.2, WT, n49WallMat);
   addBoxWall(17.5, 8.5, 10.2, WT, n49WallMat);
   addCeilingLamp(17.5, 4.5, 0xfff3de, 26, 18, false, WALL_H + 0.1, false);
@@ -1424,7 +1439,12 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   n50Ceil.rotation.x = Math.PI / 2;
   n50Ceil.position.set(10.75, WALL_H, -3.5);
   scene.add(n50Ceil);
-  addBoxWall(14.5, -3.5, WT, 8.2, n50WallMat);
+  // East wall of кв. 50 with doorway to кв. 55 (Лофт с кухней, z: -4.2..-2.8)
+  addBoxWall(14.5, -5.85, WT, 3.3, n50WallMat);
+  addBoxWall(14.5, -3.5, WT, 1.4, n50WallMat, WALL_H - 2.25, 2.25);
+  addBoxWall(14.5, -1.15, WT, 3.3, n50WallMat);
+  addDoorTrim(14.5, -3.5, 1.4, 'z');
+  addSwingDoor('door_apt55', 'Квартира 55 (Лофт)', 14.5, -4.2, 1.4, 'z', Math.PI * 0.56, woodDarkMat);
   addBoxWall(10.75, -7.5, 7.7, WT, n50WallMat);
   addBoxWall(13.5, 0.5, 2.2, WT, n50WallMat); // closes south-east stub next to doorway
   addCeilingLamp(10.75, -3.5, 0xffcc88, 22, 15, false, WALL_H, false);
@@ -1432,14 +1452,14 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   g50Rug.rotation.x = -Math.PI / 2;
   g50Rug.position.set(10.7, 0.015, -3.6);
   scene.add(g50Rug);
-  // Bookshelf, loft armchair, coffee table, standing plant & hiding wardrobe
+  // Bookshelf, loft sofa (shifted north clear of кв. 55 doorway!), coffee table, plant & hiding wardrobe
   addDecor(10.6, 1.05, -6.95, 2.6, 2.1, 0.5, woodDarkMat, true);
   addDecor(10.6, 1.4, -6.72, 2.1, 0.45, 0.25, booksMat, false);
-  addDecor(12.9, 0.34, -4.6, 1.0, 0.68, 2.1, orangeSofaMat, true);
-  addDecor(13.35, 0.72, -4.6, 0.24, 0.55, 2.1, orangeSofaMat, false);
+  addDecor(12.9, 0.34, -6.0, 1.0, 0.68, 1.8, orangeSofaMat, true);
+  addDecor(13.35, 0.72, -6.0, 0.24, 0.55, 1.8, orangeSofaMat, false);
   addDecor(11.1, 0.5, -4.6, 0.75, 0.06, 1.2, woodLightMat, true);
   addDecor(11.1, 0.24, -4.6, 0.14, 0.48, 0.14, woodDarkMat, false);
-  addFramedArt(14.32, 1.72, -2.5, 0.9, 1.2, -Math.PI / 2, tex.posterDisco);
+  addFramedArt(14.32, 1.72, -1.6, 0.9, 1.2, -Math.PI / 2, tex.posterDisco);
   addPottedPlant(8.1, 0, -6.5, 1.15);
   const w50 = addDecor(8.0, 1.08, -2.4, 0.85, 2.16, 1.4, woodDarkMat, true);
   hideSpots.push({
@@ -1451,6 +1471,104 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     exitPos: new THREE.Vector3(9.2, 0, -2.4),
     interactCenter: new THREE.Vector3(8.55, 1.2, -2.4),
   });
+
+  // =========================================================
+  // 2.11 NEW ENTERABLE APARTMENT WINGS — КВ. 51–57 (ALL UPLOADED 3D MODELS!)
+  // =========================================================
+  const makeShellApt = (
+    cx: number,
+    cz: number,
+    w: number,
+    d: number,
+    wallColor: number,
+    lampColor: number,
+    lampIntensity = 24,
+    ceilH = WALL_H + 0.15
+  ) => {
+    const mat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9 });
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, d), parquetMat);
+    fl.rotation.x = -Math.PI / 2;
+    fl.position.set(cx, 0, cz);
+    fl.receiveShadow = true;
+    scene.add(fl);
+    const cl = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.2, d + 0.2), ceilingMat);
+    cl.rotation.x = Math.PI / 2;
+    cl.position.set(cx, ceilH, cz);
+    scene.add(cl);
+    addCeilingLamp(cx, cz, lampColor, lampIntensity, Math.max(w, d) * 1.9, false, ceilH - 0.05, false);
+    return mat;
+  };
+  const addEntryStand = (x: number, z: number, matTop: THREE.Material = woodLightMat) => {
+    addDecor(x, 0.72, z, 0.95, 0.06, 0.55, matTop, true);
+    addDecor(x, 0.35, z, 0.12, 0.7, 0.12, woodDarkMat, false);
+  };
+
+  // Кв. 51 «Бригантина» (apt_brigantina.glb | x: -30.5..-20.5, z: 0.5..8.5)
+  const n51Mat = makeShellApt(-25.5, 4.5, 10.0, 8.0, 0xd8d0c0, 0xffe4b8);
+  addBoxWall(-25.5, 8.5, 10.2, WT, n51Mat);
+  // North wall of кв. 51 with doorway to кв. 53 (x: -27.2..-25.8)
+  addBoxWall(-28.85, 0.5, 3.3, WT, n51Mat);
+  addBoxWall(-26.5, 0.5, 1.4, WT, n51Mat, WALL_H - 2.25, 2.25);
+  addBoxWall(-23.15, 0.5, 5.3, WT, n51Mat);
+  addDoorTrim(-26.5, 0.5, 1.4, 'x');
+  addSwingDoor('door_apt53', 'Квартира 53 (Паркетная)', -27.2, 0.5, 1.4, 'x', -Math.PI * 0.56, woodLightMat);
+  // West wall of кв. 51 with doorway to кв. 57 (z: 4.4..5.8)
+  addBoxWall(-30.5, 2.45, WT, 3.9, n51Mat);
+  addBoxWall(-30.5, 5.1, WT, 1.4, n51Mat, WALL_H - 2.25, 2.25);
+  addBoxWall(-30.5, 7.15, WT, 2.7, n51Mat);
+  addDoorTrim(-30.5, 5.1, 1.4, 'z');
+  addSwingDoor('door_apt57', 'Квартира 57 (Студия 5)', -30.5, 4.4, 1.4, 'z', -Math.PI * 0.56, whiteEnamelMat);
+  addEntryStand(-22.0, 2.0);
+
+  // Кв. 52 «Винный шкаф» (apt_3ds_28dc.glb | x: -22.5..-14.5, z: -7.5..0.5)
+  const n52Mat = makeShellApt(-18.5, -3.5, 8.0, 8.0, 0xc9b5a0, 0xffd59e, 22);
+  addBoxWall(-22.5, -3.5, WT, 8.2, n52Mat);
+  addBoxWall(-18.5, -7.5, 8.2, WT, n52Mat);
+  addBoxWall(-18.5, 0.5, 8.2, WT, n52Mat);
+  addEntryStand(-16.0, -1.3);
+
+  // Кв. 53 «Паркетная» (apt_3ds_c473.glb | x: -32.5..-22.5, z: -7.5..0.5)
+  const n53Mat = makeShellApt(-27.5, -3.5, 10.0, 8.0, 0xd4c8b4, 0xffe8c2, 24);
+  addBoxWall(-32.5, -3.5, WT, 8.2, n53Mat);
+  addBoxWall(-27.5, -7.5, 10.2, WT, n53Mat);
+  addBoxWall(-22.5, -3.5, WT, 8.2, n53Mat);
+  // South stubs around doorway from кв. 51 (x: -27.2..-25.8)
+  addBoxWall(-29.85, 0.5, 5.3, WT, n53Mat);
+  addBoxWall(-24.15, 0.5, 3.3, WT, n53Mat);
+  addEntryStand(-24.2, -1.3);
+
+  // Кв. 57 «Студия 5» (apt_5.glb | x: -40.5..-30.5, z: 0.5..8.5)
+  const n57Mat = makeShellApt(-35.5, 4.5, 10.0, 8.0, 0xcfc9be, 0xfff0d6, 24);
+  addBoxWall(-40.5, 4.5, WT, 8.2, n57Mat);
+  addBoxWall(-35.5, 0.5, 10.2, WT, n57Mat);
+  addBoxWall(-35.5, 8.5, 10.2, WT, n57Mat);
+  addEntryStand(-32.0, 2.0, whiteEnamelMat);
+
+  // Кв. 54 «Айтишник» (apt_8_pc.glb | x: 22.5..32.5, z: 0.5..8.5)
+  const n54Mat = makeShellApt(27.5, 4.5, 10.0, 8.0, 0xbec7d1, 0xd8e8ff, 24);
+  addBoxWall(32.5, 4.5, WT, 8.2, n54Mat);
+  addBoxWall(27.5, 0.5, 10.2, WT, n54Mat);
+  addBoxWall(27.5, 8.5, 10.2, WT, n54Mat);
+  addEntryStand(24.0, 2.0, whiteEnamelMat);
+
+  // Кв. 55 «Лофт с кухней» (apt_gltf_662.glb | x: 14.5..24.5, z: -7.5..0.5)
+  const n55Mat = makeShellApt(19.5, -3.5, 10.0, 8.0, 0xd9cfc1, 0xfff0d8, 26);
+  addBoxWall(19.5, -7.5, 10.2, WT, n55Mat);
+  addBoxWall(19.5, 0.5, 10.2, WT, n55Mat);
+  // East wall of кв. 55 with doorway to кв. 56 (z: -4.2..-2.8)
+  addBoxWall(24.5, -5.85, WT, 3.3, n55Mat);
+  addBoxWall(24.5, -3.5, WT, 1.4, n55Mat, WALL_H - 2.25, 2.25);
+  addBoxWall(24.5, -1.15, WT, 3.3, n55Mat);
+  addDoorTrim(24.5, -3.5, 1.4, 'z');
+  addSwingDoor('door_apt56', 'Квартира 56 (Уют 01)', 24.5, -4.2, 1.4, 'z', Math.PI * 0.56, woodLightMat);
+  addEntryStand(16.0, -1.3, whiteEnamelMat);
+
+  // Кв. 56 «Уют 01» (apt_3ds_01.glb | x: 24.5..34.5, z: -7.5..0.5)
+  const n56Mat = makeShellApt(29.5, -3.5, 10.0, 8.0, 0xd6c4ad, 0xffe2b5, 24);
+  addBoxWall(34.5, -3.5, WT, 8.2, n56Mat);
+  addBoxWall(29.5, -7.5, 10.2, WT, n56Mat);
+  addBoxWall(29.5, 0.5, 10.2, WT, n56Mat);
+  addEntryStand(26.0, -1.3);
 
   // =========================================================
   // 3. EVENING MOSCOW COURTYARD / ДВОР (extended ground -> atmospheric horizon fog!)
@@ -1493,8 +1611,9 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     roughness: 0.88,
     metalness: 0.04,
   });
-  addDecor(-26, 11, 22, 10, 22, 34, facadeMat, true);
-  addDecor(26, 11, 22, 10, 22, 34, facadeMat, true);
+  // Keep side courtyard wings strictly south of z=9.6 so all 14 apartments (кв. 44–57) stay completely unobstructed!
+  addDecor(-26, 11, 26.6, 10, 22, 34, facadeMat, true);
+  addDecor(26, 11, 26.6, 10, 22, 34, facadeMat, true);
   addDecor(0, 11, 46, 52, 22, 10, facadeMat, true);
   addBoxWall(-13, 9.6, 15, 0.4, facadeMat, 22, 0, false);
   addBoxWall(13, 9.6, 15, 0.4, facadeMat, 22, 0, false);
@@ -1885,7 +2004,7 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     text: '«Ключ от подвала потерял, но болторез отдал соседу в 47-ю. А на дворе опять Capital Group светит ярче солнца!»',
     isNote: true,
     read: false,
-    pos: new THREE.Vector3(-13.35, 1.0, -3.8),
+    pos: new THREE.Vector3(-13.35, 1.0, -5.8),
   });
 
   loreSpots.push({
@@ -1916,6 +2035,76 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     isNote: true,
     read: false,
     pos: new THREE.Vector3(11.1, 0.65, -4.6),
+  });
+
+  loreSpots.push({
+    id: 'note_apt51',
+    label: 'Прочитать записку в «Бригантине»',
+    title: 'Записка #10 (Кв. 51 — Бригантина)',
+    text: '«Перепланировка по проекту Василия: проход открыли прямо к паркетной и в студию 5. Лишь бы Андрей сюда не забрёл.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-22.0, 0.85, 2.0),
+  });
+
+  loreSpots.push({
+    id: 'note_apt52',
+    label: 'Прочитать записку на столике',
+    title: 'Записка #11 (Кв. 52 — Винный шкаф)',
+    text: '«Дядя Коля прорубил дверь из мастерской — теперь тут тихий кабинет и полка с коллекционными этикетками.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-16.0, 0.85, -1.3),
+  });
+
+  loreSpots.push({
+    id: 'note_apt53',
+    label: 'Прочитать записку на столе',
+    title: 'Записка #12 (Кв. 53 — Паркетная)',
+    text: '«Свежий паркет скрипит громче, чем в кв. 47. Зато здесь можно спокойно перевести дух от погони.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-24.2, 0.85, -1.3),
+  });
+
+  loreSpots.push({
+    id: 'note_apt54',
+    label: 'Прочитать заметку у входа',
+    title: 'Записка #13 (Кв. 54 — Айтишник)',
+    text: '«Два монитора, механика и ни одного ценника на одежде. Настоящий рай на этаже.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(24.0, 0.85, 2.0),
+  });
+
+  loreSpots.push({
+    id: 'note_apt55',
+    label: 'Прочитать записку в лофте',
+    title: 'Записка #14 (Кв. 55 — Лофт)',
+    text: '«Полный комплект кухни, света и текстур — 492 тысячи полигонов бережно уложены для плавной игры в браузере.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(16.0, 0.85, -1.3),
+  });
+
+  loreSpots.push({
+    id: 'note_apt56',
+    label: 'Прочитать записку на тумбе',
+    title: 'Записка #15 (Кв. 56 — Уют 01)',
+    text: '«Дальний восточный угол этажа. Если кто-то ищет секретный маршрут, вы дошли до самого конца крыла.»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(26.0, 0.85, -1.3),
+  });
+
+  loreSpots.push({
+    id: 'note_apt57',
+    label: 'Прочитать записку в студии 5',
+    title: 'Записка #16 (Кв. 57 — Студия 5)',
+    text: '«Четырнадцать квартир на одном этаже в Текстильщиках — рекорд дома. Осталось только добежать до метро!»',
+    isNote: true,
+    read: false,
+    pos: new THREE.Vector3(-32.0, 0.85, 2.0),
   });
 
   // =========================================================

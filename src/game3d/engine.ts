@@ -625,6 +625,13 @@ export class MoscowEscape3DEngine {
       apt48: { x: 7.8, z: 4.5, yaw: -Math.PI * 0.5, label: 'Кв. 48 (Саша)' },
       apt49: { x: 14.5, z: 5.1, yaw: -Math.PI * 0.5, label: 'Кв. 49 (Евроремонт)' },
       apt50: { x: 10.8, z: -1.4, yaw: 0, label: 'Кв. 50 (Студия)' },
+      apt51: { x: -22.2, z: 5.1, yaw: Math.PI * 0.5, label: 'Кв. 51 (Бригантина)' },
+      apt52: { x: -16.2, z: -3.5, yaw: Math.PI * 0.5, label: 'Кв. 52 (Винный шкаф)' },
+      apt53: { x: -26.5, z: -1.2, yaw: 0, label: 'Кв. 53 (Паркетная)' },
+      apt54: { x: 24.2, z: 5.1, yaw: -Math.PI * 0.5, label: 'Кв. 54 (Айтишник)' },
+      apt55: { x: 16.2, z: -3.5, yaw: -Math.PI * 0.5, label: 'Кв. 55 (Лофт)' },
+      apt56: { x: 26.2, z: -3.5, yaw: -Math.PI * 0.5, label: 'Кв. 56 (Уют 01)' },
+      apt57: { x: -32.2, z: 5.1, yaw: Math.PI * 0.5, label: 'Кв. 57 (Студия 5)' },
       yard: { x: 0, z: 16.5, yaw: Math.PI, label: 'Двор / машины' },
       metro: { x: 0, z: 24.4, yaw: Math.PI, label: 'У ворот к метро' },
     };
@@ -1877,12 +1884,19 @@ export class MoscowEscape3DEngine {
 
   private getCurrentZoneName(): string {
     if (this.pz >= 9.5) return 'Двор · Capital Group';
+    if (this.pz >= 0 && this.px < -30.5) return 'Кв. 57 · Студия 5';
+    if (this.pz >= 0 && this.px < -20.5) return 'Кв. 51 · Бригантина';
     if (this.pz >= 0 && this.px < -12.5) return 'Кв. 45 · Хрущёвка';
     if (this.pz >= 0 && this.px < -5.5) return 'Кв. 46 · Тётя Галя';
+    if (this.pz >= 0 && this.px > 22.5) return 'Кв. 54 · Айтишник';
     if (this.pz >= 0 && this.px > 12.5) return 'Кв. 49 · Евроремонт';
     if (this.pz >= 0 && this.px > 5.5) return 'Кв. 48 · Саша';
     if (this.pz >= 0) return 'Подъезд';
+    if (this.px < -22.5 && this.pz > -7.5) return 'Кв. 53 · Паркетная';
+    if (this.px < -14.5 && this.pz > -7.5) return 'Кв. 52 · Винный шкаф';
     if (this.px < -7.0 && this.pz > -7.5) return 'Кв. 44 · Дядя Коля';
+    if (this.px > 24.5 && this.pz > -7.5) return 'Кв. 56 · Уют 01';
+    if (this.px > 14.5 && this.pz > -7.5) return 'Кв. 55 · Лофт с кухней';
     if (this.px > 7.0 && this.pz > -7.5) return 'Кв. 50 · Студия';
     if (this.px < -1.5 && this.pz < -7) return 'Спальня (кв. 47)';
     if (this.px < -1.5) return 'Кухня (кв. 47)';
