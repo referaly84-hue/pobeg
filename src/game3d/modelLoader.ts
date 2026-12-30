@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export interface ExternalModelsContext {
   scene: THREE.Scene;
+  exteriorGroup: THREE.Group;
   isSoftwareGl: boolean;
   isMobile: boolean;
   maxAniso: number;
@@ -63,6 +64,18 @@ function tuneMeshShadowsAndAniso(obj: THREE.Object3D, castShadow: boolean, maxAn
         if ('map' in m && m.map instanceof THREE.Texture) {
           m.map.colorSpace = THREE.SRGBColorSpace;
           m.map.anisotropy = maxAniso;
+          m.map.magFilter = THREE.LinearFilter;
+          m.map.minFilter = THREE.LinearMipmapLinearFilter;
+          m.map.generateMipmaps = true;
+          m.map.needsUpdate = true;
+        }
+        if ('normalMap' in m && m.normalMap instanceof THREE.Texture) {
+          m.normalMap.anisotropy = maxAniso;
+          m.normalMap.needsUpdate = true;
+        }
+        if ('roughnessMap' in m && m.roughnessMap instanceof THREE.Texture) {
+          m.roughnessMap.anisotropy = maxAniso;
+          m.roughnessMap.needsUpdate = true;
         }
         if ('roughness' in m && typeof m.roughness === 'number' && m.roughness < 0.05) {
           m.roughness = 0.25;
@@ -94,12 +107,12 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
   const texLoader = new THREE.TextureLoader();
   const added: THREE.Object3D[] = [];
 
-  const register = (obj: THREE.Object3D) => {
+  const register = (obj: THREE.Object3D, toExterior = false) => {
     if (ctx.disposed()) {
       disposeObject(obj);
       return false;
     }
-    ctx.scene.add(obj);
+    (toExterior ? ctx.exteriorGroup : ctx.scene).add(obj);
     added.push(obj);
     return true;
   };
@@ -179,9 +192,9 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           }
         });
         const placements: Array<{ x: number; z: number; rotY: number; scale: number }> = [
-          { x: -64, z: 68, rotY: Math.PI * 0.14, scale: 34 },
-          { x: 64, z: 68, rotY: -Math.PI * 0.14, scale: 34 },
-          { x: 0, z: 88, rotY: Math.PI, scale: 38 },
+          { x: -64, z: 72, rotY: Math.PI * 0.14, scale: 48 },
+          { x: 64, z: 72, rotY: -Math.PI * 0.14, scale: 48 },
+          { x: 0, z: 128, rotY: Math.PI, scale: 52 },
         ];
         for (const p of placements) {
           const clone = obj.clone(true);
@@ -190,7 +203,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           groundAndScale(clone, p.scale);
           holder.position.set(p.x, -0.05, p.z);
           holder.rotation.y = p.rotY;
-          register(holder);
+          register(holder, true);
         }
       },
       undefined,
@@ -210,11 +223,11 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         const proto = gltf.scene;
         tuneMeshShadowsAndAniso(proto, false, ctx.maxAniso);
 
-        const spots: Array<{ x: number; z: number; rotY: number; size: number }> = [
-          { x: -62, z: 18, rotY: Math.PI / 2, size: 32 },
-          { x: 62, z: 18, rotY: -Math.PI / 2, size: 32 },
+        const spots: Array<{ x: number; z: number; rotY: number; size: number; ext: boolean }> = [
+          { x: -62, z: 22, rotY: Math.PI / 2, size: 46, ext: true },
+          { x: 62, z: 22, rotY: -Math.PI / 2, size: 46, ext: true },
           // Across the north street directly visible through bedroom & living room windows!
-          { x: 0, z: -34, rotY: 0, size: 32 },
+          { x: 0, z: -34, rotY: 0, size: 32, ext: false },
         ];
         for (const s of spots) {
           const inst = proto.clone(true);
@@ -223,7 +236,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           groundAndScale(inst, s.size);
           holder.position.set(s.x, -0.05, s.z);
           holder.rotation.y = s.rotY;
-          register(holder);
+          register(holder, s.ext);
         }
       },
       undefined,
@@ -323,7 +336,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           holder.position.copy(targetSlot.position);
           // RTR5 local length is already along Z!
           holder.rotation.y = targetSlot.rotation.y;
-          if (register(holder)) {
+          if (register(holder, true)) {
             targetSlot.visible = false;
           }
         },
@@ -410,7 +423,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
           holder.position.copy(targetSlot.position);
           // Lada Largus local length (12.99) is along X axis -> rotate 90° to align with Z lane!
           holder.rotation.y = targetSlot.rotation.y + Math.PI * 0.5;
-          if (register(holder)) {
+          if (register(holder, true)) {
             targetSlot.visible = false;
           }
         },
@@ -437,7 +450,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         holder.position.set(14.2, 0, 13.0);
         // Gazel local length (5.58) is already along Z!
         holder.rotation.y = 0;
-        register(holder);
+        register(holder, true);
       },
       undefined,
       () => {
@@ -473,7 +486,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         holder.position.set(-13.8, 0, 13.0);
         // Roush local length (48.21) is already along Z!
         holder.rotation.y = 0;
-        register(holder);
+        register(holder, true);
       },
       undefined,
       () => {
@@ -557,11 +570,11 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         const holder = new THREE.Group();
         holder.add(car);
         groundAndScale(car, 4.25);
-        // Parked cleanly outside courtyard fence on road toward Metro «Текстильщики»
-        holder.position.set(6.8, 0, 29.6);
+        // Parked cleanly outside courtyard fence on Moscow avenue curb leading to Metro «Текстильщики»
+        holder.position.set(8.6, 0, 31.2);
         // Local car length (4.24) lies along X axis -> rotate 90° to align with road/curb
         holder.rotation.y = Math.PI * 0.5;
-        register(holder);
+        register(holder, true);
       },
       undefined,
       () => {
@@ -644,8 +657,8 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
             ch.receiveShadow = true;
           });
           const towers: Array<{ x: number; z: number; rotY: number; scale: number }> = [
-            { x: -72, z: 82, rotY: 0.24, scale: 42 },
-            { x: 72, z: 82, rotY: -0.24, scale: 42 },
+            { x: -72, z: 96, rotY: 0.24, scale: 54 },
+            { x: 72, z: 96, rotY: -0.24, scale: 54 },
           ];
           for (const t of towers) {
             const clone = bld.clone(true);
@@ -654,7 +667,7 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
             groundAndScale(clone, t.scale);
             holder.position.set(t.x, -0.05, t.z);
             holder.rotation.y = t.rotY;
-            register(holder);
+            register(holder, true);
           }
         },
         undefined,
@@ -834,12 +847,12 @@ export function loadExternal3DModels(ctx: ExternalModelsContext): () => void {
         });
         const holder = new THREE.Group();
         holder.add(root);
-        // Scale whole complex to ~94m wide so its inner courtyard towers wrap dramatically around the exit avenue!
-        groundAndScale(root, 94);
-        // Slightly sink base ground plane so playable wet asphalt at y=0 stays flush; z=42 keeps fence/cars completely clear!
-        holder.position.set(0, -0.35, 42);
+        // Place Capital Group complex CLEANLY behind the avenue & Metro pavilion (z=96, depth ~65m -> z: 63..129)
+        // ZERO clipping into the playable courtyard (z: 9.6..25.5), street (25.5..46) or Metro entrance (46..56)!
+        groundAndScale(root, 96);
+        holder.position.set(0, -0.35, 96);
         holder.rotation.y = Math.PI;
-        register(holder);
+        register(holder, true);
       },
       undefined,
       () => {

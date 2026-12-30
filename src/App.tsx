@@ -56,6 +56,10 @@ const INITIAL_SNAP: Game3DSnapshot = {
   endingId: null,
   unlockedEndings: [],
   soundEnabled: true,
+  currentFloor: 12,
+  maxFloors: 17,
+  elevatorOpen: false,
+  elevatorMovingTo: null,
   admin: {
     godMode: false,
     freezeAndrey: false,
@@ -217,20 +221,12 @@ export default function App() {
         onPointerLeave={handleDesktopPointerUp}
       />
 
-      {/* Lightweight cinematic vignette & ultra-subtle static film grain (zero backdrop-filter!) */}
+      {/* Subtle clean edge frame (removed noisy SVG grain so 3D props stay razor-sharp!) */}
       <div
         className="pointer-events-none fixed inset-0 z-[5]"
         style={{
           background:
-            'radial-gradient(ellipse at center, transparent 48%, rgba(5, 7, 14, 0.52) 100%)',
-        }}
-      />
-      <div
-        className="pointer-events-none fixed inset-0 z-[5] opacity-[0.04]"
-        style={{
-          backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E\")",
-          backgroundRepeat: 'repeat',
+            'radial-gradient(ellipse at center, transparent 62%, rgba(5, 7, 14, 0.2) 100%)',
         }}
       />
 
@@ -445,6 +441,56 @@ export default function App() {
               </div>
             </div>
           </div>
+
+          {/* Interactive 17-floor Elevator Panel */}
+          {snap.elevatorOpen && (
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4">
+              <div className="w-full max-w-xs rounded-2xl bg-[#141622] border border-white/15 p-4 shadow-2xl">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <div className="text-sm font-display text-white">Лифт · Подъезд 1</div>
+                    <div className="text-[11px] text-[#b4adc8]">Сейчас: {snap.currentFloor} из {snap.maxFloors} этажей</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.closeElevator()}
+                    className="h-8 w-8 rounded-lg bg-white/10 text-white text-sm font-bold hover:bg-white/20 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 mb-3">
+                  {Array.from({ length: snap.maxFloors }, (_, idx) => snap.maxFloors - idx).map((fl) => {
+                    const isHere = fl === snap.currentFloor;
+                    const isLobby = fl === 1;
+                    const isApt = fl === 12;
+                    return (
+                      <button
+                        key={fl}
+                        type="button"
+                        onClick={() => engineRef.current?.selectElevatorFloor(fl)}
+                        className={`h-10 rounded-xl font-mono-num text-xs font-bold border transition cursor-pointer ${
+                          isHere
+                            ? 'bg-amber-400 text-[#16120b] border-amber-200'
+                            : isLobby
+                              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/35'
+                              : isApt
+                                ? 'bg-sky-500/20 text-sky-200 border-sky-400/40 hover:bg-sky-500/35'
+                                : 'bg-white/5 text-white border-white/10 hover:bg-white/15'
+                        }`}
+                      >
+                        {fl}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-[#a69fbc]">
+                  <span className="text-emerald-300">1 — двор и метро</span>
+                  <span className="text-sky-300">12 — кв. 44–57</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           <AdminPanel
             open={adminOpen}

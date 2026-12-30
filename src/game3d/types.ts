@@ -104,6 +104,10 @@ export interface Game3DSnapshot {
   endingId: EndingId | null;
   unlockedEndings: EndingId[];
   soundEnabled: boolean;
+  currentFloor: number;
+  maxFloors: number;
+  elevatorOpen: boolean;
+  elevatorMovingTo: number | null;
   admin: AdminState;
 }
 
@@ -121,6 +125,7 @@ export type TeleportZoneId =
   | 'living'
   | 'hallway'
   | 'stairwell'
+  | 'lobby'
   | 'apt44'
   | 'apt45'
   | 'apt46'
@@ -135,6 +140,7 @@ export type TeleportZoneId =
   | 'apt56'
   | 'apt57'
   | 'yard'
+  | 'street'
   | 'metro';
 
 export const TELEPORT_ZONES: Array<{ id: TeleportZoneId; label: string }> = [
@@ -142,7 +148,8 @@ export const TELEPORT_ZONES: Array<{ id: TeleportZoneId; label: string }> = [
   { id: 'kitchen', label: 'Кухня' },
   { id: 'living', label: 'Гостиная' },
   { id: 'hallway', label: 'Прихожая' },
-  { id: 'stairwell', label: 'Подъезд' },
+  { id: 'stairwell', label: 'Подъезд (12 эт.)' },
+  { id: 'lobby', label: 'Подъезд (1 эт.)' },
   { id: 'apt44', label: 'Кв. 44 (Коля)' },
   { id: 'apt45', label: 'Кв. 45 (Хрущ.)' },
   { id: 'apt46', label: 'Кв. 46 (Галя)' },
@@ -157,7 +164,8 @@ export const TELEPORT_ZONES: Array<{ id: TeleportZoneId; label: string }> = [
   { id: 'apt56', label: 'Кв. 56 (Уют 01)' },
   { id: 'apt57', label: 'Кв. 57 (Студ. 5)' },
   { id: 'yard', label: 'Двор / машины' },
-  { id: 'metro', label: 'У ворот' },
+  { id: 'street', label: 'Улица / Шаурма' },
+  { id: 'metro', label: 'Метро' },
 ];
 
 export const ANDREY_LINES_PATROL: string[] = [

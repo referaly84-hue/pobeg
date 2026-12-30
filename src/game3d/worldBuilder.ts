@@ -63,6 +63,10 @@ export interface LoreSpotEntity {
   mesh?: THREE.Object3D;
 }
 
+export const FLOOR_HEIGHT = 3.2;
+export const MAX_FLOORS = 17;
+export const APT_FLOOR = 12;
+
 export interface BuiltWorld {
   colliders: AABB[];
   doors: DoorEntity[];
@@ -81,6 +85,20 @@ export interface BuiltWorld {
   yardGatePos: THREE.Vector3;
   shawarmaAnchor?: THREE.Group;
   fallbackCarGroups: THREE.Group[];
+  exteriorGroup: THREE.Group;
+  elevDoorL: THREE.Mesh;
+  elevDoorR: THREE.Mesh;
+  elevDisplayTex: THREE.CanvasTexture;
+  elevDisplayCtx: CanvasRenderingContext2D;
+  floorPlaqueTex: THREE.CanvasTexture;
+  floorPlaqueCtx: CanvasRenderingContext2D;
+  elevInteractPos: THREE.Vector3;
+  stairUpPos: THREE.Vector3;
+  stairDownPos: THREE.Vector3;
+  floor1ExitGroup: THREE.Group;
+  floorWindowGroup: THREE.Group;
+  floor1OnlyWallCollider: AABB;
+  aptWingBlockColliders: AABB[];
 }
 
 const WALL_H = 3.05;
@@ -94,6 +112,8 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   const loreSpots: LoreSpotEntity[] = [];
   const flickerLights: { light: THREE.PointLight; baseIntensity: number; speed: number }[] = [];
   const fallbackCarGroups: THREE.Group[] = [];
+  const exteriorGroup = new THREE.Group();
+  scene.add(exteriorGroup);
   let shawarmaAnchor: THREE.Group | undefined;
 
   // Shared photorealistic PBR materials (real 90s retro photos + normal/roughness + sheen!)
@@ -267,16 +287,16 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     depthWrite: false,
   });
 
-  // Evening Moscow sky dome (deep slate-indigo zenith -> moody sodium-vapor horizon glow!)
+  // Crisp blue-hour Moscow sky dome (deep twilight zenith -> clean amber city horizon!)
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(145, 24, 16),
+    new THREE.SphereGeometry(220, 24, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x070912) },
-        midColor: { value: new THREE.Color(0x161b2e) },
-        horizonColor: { value: new THREE.Color(0x3a2c2b) },
+        topColor: { value: new THREE.Color(0x0c1324) },
+        midColor: { value: new THREE.Color(0x1f2d4b) },
+        horizonColor: { value: new THREE.Color(0x4b4046) },
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -1074,10 +1094,19 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   stairFloor.receiveShadow = true;
   scene.add(stairFloor);
 
-  const stairCeil = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 9.8), ceilingMat);
-  stairCeil.rotation.x = Math.PI / 2;
-  stairCeil.position.set(0, 3.25, 4.75);
-  scene.add(stairCeil);
+  // Open ceiling edges around the central 17-story stairwell shaft so you see floors towering UP & DOWN!
+  const stairCeilLeft = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 9.8), ceilingMat);
+  stairCeilLeft.rotation.x = Math.PI / 2;
+  stairCeilLeft.position.set(-3.9, 3.25, 4.75);
+  scene.add(stairCeilLeft);
+  const stairCeilRight = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 9.8), ceilingMat);
+  stairCeilRight.rotation.x = Math.PI / 2;
+  stairCeilRight.position.set(3.9, 3.25, 4.75);
+  scene.add(stairCeilRight);
+  const stairCeilSouth = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.0), ceilingMat);
+  stairCeilSouth.rotation.x = Math.PI / 2;
+  stairCeilSouth.position.set(0, 3.25, 8.1);
+  scene.add(stairCeilSouth);
 
   // West stairwell wall (x = -5.5) with doorway to Neighbor Apt кв. 46 (z: 4.4..5.8)
   addBoxWall(-5.5, 2.2, WT, 4.4, stairwellWallMat, 3.25);
@@ -1095,57 +1124,211 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   addSwingDoor('door_apt48', 'Квартира 48 (Саша)', 5.5, 4.4, 1.4, 'z', Math.PI * 0.56, woodDarkMat);
   addDecor(5.32, 1.9, 5.1, 0.02, 0.2, 0.32, new THREE.MeshStandardMaterial({ map: tex.aptNumber48, roughness: 0.4 }), false);
 
-  // South stairwell exterior wall with intercom door (gap x: -0.8..+0.8)
-  addBoxWall(-3.15, 9.5, 4.7, WT, stairwellWallMat, 3.25);
-  addBoxWall(3.15, 9.5, 4.7, WT, stairwellWallMat, 3.25);
-  addBoxWall(0, 9.5, 1.6, WT, stairwellWallMat, 1.0, 2.25);
-  addDoorTrim(0, 9.5, 1.6, 'x');
+  // Side walls framing the south exit/window opening (gap x: -1.6..+1.6)
+  addBoxWall(-3.55, 9.5, 3.9, WT, stairwellWallMat, 3.25);
+  addBoxWall(3.55, 9.5, 3.9, WT, stairwellWallMat, 3.25);
+  addBoxWall(0, 9.5, 3.2, WT, stairwellWallMat, 0.85, 2.4);
 
+  // FLOOR-1 ONLY: Real VIZIT intercom metal exit door leading straight out onto the courtyard & street!
+  const floor1ExitGroup = new THREE.Group();
+  scene.add(floor1ExitGroup);
+  const f1DoorLintel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, WT), stairwellWallMat);
+  f1DoorLintel.position.set(0, 2.28, 9.5);
+  const f1JambL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.4, WT), stairwellWallMat);
+  f1JambL.position.set(-1.2, 1.2, 9.5);
+  const f1JambR = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.4, WT), stairwellWallMat);
+  f1JambR.position.set(1.2, 1.2, 9.5);
+  const vizitMat = new THREE.MeshStandardMaterial({ map: tex.vizitPanel, emissive: 0x551616, emissiveIntensity: 0.72, roughness: 0.35 });
+  const vizitMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.06), vizitMat);
+  vizitMesh.position.set(1.25, 1.38, 9.36);
+  const boardMat = new THREE.MeshStandardMaterial({ map: tex.bulletinBoard, roughness: 0.92 });
+  const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.98, 0.05), boardMat);
+  boardMesh.position.set(-2.9, 1.52, 9.34);
+  floor1ExitGroup.add(f1DoorLintel, f1JambL, f1JambR, vizitMesh, boardMesh);
+
+  addDoorTrim(0, 9.5, 1.6, 'x');
   addSwingDoor('door_intercom', 'Дверь подъезда (Домофон)', -0.8, 9.5, 1.6, 'x', -Math.PI * 0.62, metalDoorMat, 'intercom');
 
-  const vizitMat = new THREE.MeshStandardMaterial({ map: tex.vizitPanel, emissive: 0x551616, emissiveIntensity: 0.72, roughness: 0.35 });
-  addDecor(1.25, 1.38, 9.36, 0.24, 0.34, 0.06, vizitMat, false);
+  // FLOORS 2–17: Big panoramic stairwell window overlooking courtyard, street & glowing Metro far below!
+  const floorWindowGroup = new THREE.Group();
+  scene.add(floorWindowGroup);
+  const sillMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.6 });
+  const fWinWall = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.95, WT), stairwellWallMat);
+  fWinWall.position.set(0, 0.475, 9.5);
+  const fWinSill = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.08, 0.34), sillMat);
+  fWinSill.position.set(0, 0.97, 9.48);
+  const fWinGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.12, 1.42),
+    new THREE.MeshPhysicalMaterial({ color: 0xc2dfff, transparent: true, opacity: 0.14, roughness: 0.08, depthWrite: false, side: THREE.DoubleSide })
+  );
+  fWinGlass.position.set(0, 1.7, 9.5);
+  const fWinMulV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.44, 0.08), whiteEnamelMat);
+  fWinMulV.position.set(0, 1.7, 9.5);
+  const fWinMulL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.44, 0.08), whiteEnamelMat);
+  fWinMulL.position.set(-1.56, 1.7, 9.5);
+  const fWinMulR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.44, 0.08), whiteEnamelMat);
+  fWinMulR.position.set(1.56, 1.7, 9.5);
+  floorWindowGroup.add(fWinWall, fWinSill, fWinGlass, fWinMulV, fWinMulL, fWinMulR);
 
-  // Elevator doors with call panel & glowing red floor readout (north of кв. 46 door)
-  addDecor(-5.26, 1.12, 2.1, 0.16, 2.24, 1.5, metalMat, false);
-  addDecor(-5.17, 1.12, 2.1, 0.03, 2.24, 0.04, woodTrimMat, false);
-  addDecor(-5.26, 1.28, 3.15, 0.08, 0.28, 0.12, metalMat, false);
-  addDecor(-5.2, 2.48, 2.1, 0.08, 0.22, 0.42, new THREE.MeshBasicMaterial({ color: 0xff453a }), false);
+  // Solid safety collider across south window on floors 2..17 (disabled on Floor 1!)
+  const floor1OnlyWallCollider: AABB = { minX: -1.6, maxX: 1.6, minZ: 9.28, maxZ: 9.72 };
+  colliders.push(floor1OnlyWallCollider);
+
+  // Blockers preventing walking into Floor-12 apartments while standing on floors 1..11 or 13..17
+  const aptWingBlockColliders: AABB[] = [
+    { minX: -0.9, maxX: 1.7, minZ: -0.25, maxZ: 0.25 }, // north кв. 47
+    { minX: -5.8, maxX: -5.2, minZ: 4.3, maxZ: 5.9 },   // west кв. 46
+    { minX: 5.2, maxX: 5.8, minZ: 4.3, maxZ: 5.9 },     // east кв. 48
+  ];
+  colliders.push(...aptWingBlockColliders);
+
+  // INTERACTIVE ELEVATOR («Лифт» — animated sliding steel doors + red LED floor readout 01..17!)
+  const elevFrameMat = new THREE.MeshStandardMaterial({ color: 0x3b414c, roughness: 0.42, metalness: 0.72 });
+  const elevDoorMat = new THREE.MeshStandardMaterial({ color: 0x767f8e, roughness: 0.36, metalness: 0.78 });
+  addDecor(-5.3, 2.34, 2.1, 0.2, 0.22, 1.72, elevFrameMat, false);
+  addDecor(-5.3, 1.15, 1.32, 0.2, 2.3, 0.14, elevFrameMat, false);
+  addDecor(-5.3, 1.15, 2.88, 0.2, 2.3, 0.14, elevFrameMat, false);
+  const elevBack = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 2.25),
+    new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.85, emissive: 0x262d3c, emissiveIntensity: 0.35 })
+  );
+  elevBack.rotation.y = Math.PI / 2;
+  elevBack.position.set(-5.36, 1.12, 2.1);
+  scene.add(elevBack);
+
+  const elevDoorL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.72), elevDoorMat);
+  elevDoorL.position.set(-5.24, 1.1, 1.73);
+  scene.add(elevDoorL);
+  const elevDoorR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.72), elevDoorMat);
+  elevDoorR.position.set(-5.24, 1.1, 2.47);
+  scene.add(elevDoorR);
+
+  // Dynamic glowing red LED floor display (01..17)
+  const elevDisplayCanvas = document.createElement('canvas');
+  elevDisplayCanvas.width = 128;
+  elevDisplayCanvas.height = 64;
+  const elevDisplayCtx = elevDisplayCanvas.getContext('2d')!;
+  const elevDisplayTex = new THREE.CanvasTexture(elevDisplayCanvas);
+  elevDisplayTex.colorSpace = THREE.SRGBColorSpace;
+  const elevLedScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.46, 0.23),
+    new THREE.MeshBasicMaterial({ map: elevDisplayTex })
+  );
+  elevLedScreen.rotation.y = Math.PI / 2;
+  elevLedScreen.position.set(-5.17, 2.49, 2.1);
+  scene.add(elevLedScreen);
+
+  // Glowing elevator call button panel
+  addDecor(-5.26, 1.28, 3.15, 0.08, 0.34, 0.14, elevFrameMat, false);
+  const elevBtnGlow = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, 0.04, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffb347 })
+  );
+  elevBtnGlow.rotation.z = Math.PI / 2;
+  elevBtnGlow.position.set(-5.2, 1.32, 3.15);
+  scene.add(elevBtnGlow);
+
+  // Dynamic floor number plaque mounted prominently on stairwell east/north wall («ЭТАЖ 12»)
+  const floorPlaqueCanvas = document.createElement('canvas');
+  floorPlaqueCanvas.width = 256;
+  floorPlaqueCanvas.height = 128;
+  const floorPlaqueCtx = floorPlaqueCanvas.getContext('2d')!;
+  const floorPlaqueTex = new THREE.CanvasTexture(floorPlaqueCanvas);
+  floorPlaqueTex.colorSpace = THREE.SRGBColorSpace;
+  const floorPlaqueMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.56),
+    new THREE.MeshBasicMaterial({ map: floorPlaqueTex })
+  );
+  floorPlaqueMesh.position.set(-2.55, 2.55, 0.16);
+  scene.add(floorPlaqueMesh);
 
   // Numbered Soviet teal Mailboxes («Почтовые ящики» south of кв. 46 door)
   const mailboxMat = new THREE.MeshStandardMaterial({ map: tex.mailboxes, roughness: 0.55, metalness: 0.35 });
   addDecor(-5.26, 1.35, 7.55, 0.22, 1.15, 1.55, mailboxMat, false);
 
-  // Bulletin board with neighborhood flyers near entrance
-  const boardMat = new THREE.MeshStandardMaterial({ map: tex.bulletinBoard, roughness: 0.92 });
-  addDecor(-2.9, 1.52, 9.34, 1.35, 0.98, 0.05, boardMat, false);
-
-  // Trash chute pipe with hinged hatch & green utility cabinet (east stairwell walls)
+  // Trash chute pipe with hinged hatch & utility cabinet (east stairwell walls)
   addDecor(5.18, 1.6, 2.1, 0.4, 3.2, 0.58, metalMat, true);
   addDecor(4.92, 1.05, 2.1, 0.14, 0.42, 0.36, chromeMat, false);
   addDecor(4.85, 0.9, 7.7, 0.72, 1.8, 0.95, new THREE.MeshStandardMaterial({ color: 0x4d6058, roughness: 0.75 }), true);
 
-  // Stepped decorative concrete stair flight going up along north-west wall (atmospheric realism!)
+  // TOWERING 17-STORY STAIRWELL ATRIUM SHAFT (visible concrete slabs, stair flights & railings soaring UP & DOWN!)
   const concreteMat = new THREE.MeshStandardMaterial({
     map: tex.concrete,
     normalMap: tex.concreteNormal,
     normalScale: new THREE.Vector2(0.85, 0.85),
     roughness: 0.94,
   });
-  for (let i = 0; i < 6; i++) {
-    addDecor(-2.6, 0.12 + i * 0.2, 0.9 + i * 0.34, 1.5, 0.22 + i * 0.2, 0.34, concreteMat, true);
-    const baluster = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.92, 6), metalMat);
-    baluster.position.set(-1.88, 0.65 + i * 0.2, 0.9 + i * 0.34);
-    scene.add(baluster);
-  }
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 2.3), woodDarkMat);
-  rail.position.set(-1.88, 1.62, 1.78);
-  rail.rotation.x = -0.52;
-  scene.add(rail);
+  const shaftRailMat = new THREE.MeshStandardMaterial({ color: 0x2a313c, roughness: 0.55, metalness: 0.7 });
+  const shaftStripMat = new THREE.MeshBasicMaterial({ color: 0xdff5ea });
 
-  // Single shared stairwell fluorescent PointLight for crisp performance
-  addCeilingLamp(0, 2.6, 0xc9e5d6, 26, 18, true, 3.25, true);
-  addCeilingLamp(0, 7.2, 0xd8ebe0, 14, 10, false, 3.25, false);
+  // Vertical concrete corner columns framing the 17-floor shaft
+  for (const [cx, cz] of [[-2.15, 1.6], [2.15, 1.6], [-2.15, 6.4], [2.15, 6.4]] as const) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 60, 0.18), concreteMat);
+    col.position.set(cx, 12, cz);
+    scene.add(col);
+  }
+  // Stacked multi-floor balconies & flights rising 8 floors above and 4 floors below (infinite-feeling 17-story depth!)
+  for (let df = -4; df <= 8; df++) {
+    const fy = df * FLOOR_HEIGHT;
+    if (df !== 0) {
+      // North balcony slab + safety railing
+      const slabN = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 1.4), concreteMat);
+      slabN.position.set(0, fy, 1.15);
+      scene.add(slabN);
+      const railN = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.07, 0.07), shaftRailMat);
+      railN.position.set(0, fy + 0.96, 1.82);
+      scene.add(railN);
+      const midN = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.04, 0.04), shaftRailMat);
+      midN.position.set(0, fy + 0.52, 1.82);
+      scene.add(midN);
+
+      // South balcony slab
+      const slabS = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 1.4), concreteMat);
+      slabS.position.set(0, fy, 6.85);
+      scene.add(slabS);
+      const railS = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.07, 0.07), shaftRailMat);
+      railS.position.set(0, fy + 0.96, 6.18);
+      scene.add(railS);
+
+      // Glowing stairwell ceiling tube on every floor above/below!
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.16), shaftStripMat);
+      strip.position.set(0, fy + 3.05, 4.0);
+      scene.add(strip);
+    }
+
+    // Diagonal concrete stair flight connecting floor df -> df + 1 along west/east sides of shaft
+    const flight = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 4.2), concreteMat);
+    flight.position.set(df % 2 === 0 ? -1.45 : 1.45, fy + FLOOR_HEIGHT * 0.5, 4.0);
+    flight.rotation.x = df % 2 === 0 ? -0.66 : 0.66;
+    scene.add(flight);
+    const hRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 4.3), woodDarkMat);
+    hRail.position.set(df % 2 === 0 ? -0.84 : 0.84, fy + FLOOR_HEIGHT * 0.5 + 0.88, 4.0);
+    hRail.rotation.x = df % 2 === 0 ? -0.66 : 0.66;
+    scene.add(hRail);
+  }
+
+  // Ground-level walkable stair flight markers (UP +1 floor / DOWN -1 floor) on north-west landing!
+  for (let i = 0; i < 6; i++) {
+    addDecor(-2.65, 0.12 + i * 0.18, 0.9 + i * 0.32, 1.4, 0.22 + i * 0.18, 0.32, concreteMat, true);
+  }
+  // Stair arrows/plaques
+  const stairUpPos = new THREE.Vector3(-2.65, 1.15, 2.55);
+  const stairDownPos = new THREE.Vector3(2.8, 1.15, 2.35);
+  const downSign = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 0.34, 0.06),
+    new THREE.MeshBasicMaterial({ color: 0x165b33 })
+  );
+  downSign.position.set(2.8, 2.1, 0.2);
+  scene.add(downSign);
+  for (let i = 0; i < 5; i++) {
+    addDecor(2.8, 0.1 + (4 - i) * 0.14, 1.0 + i * 0.32, 1.4, 0.18, 0.32, concreteMat, false);
+  }
+
+  // Crisp bright stairwell fluorescent PointLights
+  addCeilingLamp(0, 2.8, 0xd8f3e5, 34, 24, true, 3.25, true);
+  addCeilingLamp(0, 7.2, 0xe2f5eb, 24, 18, false, 3.25, false);
+
+  const elevInteractPos = new THREE.Vector3(-4.85, 1.35, 2.1);
 
   // =========================================================
   // 2.5 NEIGHBOR APT КВ. 46 — ТЁТЯ ГАЛЯ (x: -12.5..-5.5, z: 0.5..8.5)
@@ -1571,99 +1754,125 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
   addEntryStand(26.0, -1.3);
 
   // =========================================================
-  // 3. EVENING MOSCOW COURTYARD / ДВОР (extended ground -> atmospheric horizon fog!)
+  // 3. EVENING MOSCOW COURTYARD, AVENUE & METRO «ТЕКСТИЛЬЩИКИ» (all in exteriorGroup!)
   // =========================================================
-  // Wet Moscow evening asphalt with mirror-like rain puddle reflections!
+  const addExtBox = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    collide = false
+  ) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = false;
+    m.receiveShadow = true;
+    exteriorGroup.add(m);
+    if (collide) {
+      colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+    }
+    return m;
+  };
+
+  // Wide wet Moscow asphalt covering courtyard + avenue + Metro plaza
   const yardGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(140, 140),
+    new THREE.PlaneGeometry(180, 180),
     new THREE.MeshStandardMaterial({
       map: tex.asphalt,
       normalMap: tex.asphaltNormal,
-      normalScale: new THREE.Vector2(1.0, 1.0),
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: tex.asphaltRough,
-      roughness: 1.0,
-      metalness: 0.16,
-      envMapIntensity: 1.35,
+      roughness: 0.9,
+      metalness: 0.14,
+      envMapIntensity: 1.15,
     })
   );
   yardGround.rotation.x = -Math.PI / 2;
-  yardGround.position.set(0, -0.02, 26);
+  yardGround.position.set(0, -0.02, 42);
   yardGround.receiveShadow = true;
-  scene.add(yardGround);
+  exteriorGroup.add(yardGround);
 
-  const apron = new THREE.Mesh(
-    new THREE.BoxGeometry(16, 0.06, 4),
-    new THREE.MeshStandardMaterial({
-      map: tex.concrete,
-      normalMap: tex.concreteNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.9,
-    })
-  );
-  apron.position.set(0, 0.01, 11.4);
-  apron.receiveShadow = true;
-  scene.add(apron);
+  const concreteSidewalkMat = new THREE.MeshStandardMaterial({
+    map: tex.concrete,
+    normalMap: tex.concreteNormal,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.88,
+  });
 
+  // Entrance apron & lit canopy («ПОДЪЕЗД 1 · 17 ЭТАЖЕЙ»)
+  addExtBox(0, 0.01, 11.4, 16, 0.06, 4, concreteSidewalkMat);
+  addExtBox(0, 3.05, 10.6, 4.2, 0.18, 2.2, metalMat);
+  addExtBox(-1.95, 1.5, 11.55, 0.14, 3.0, 0.14, metalMat);
+  addExtBox(1.95, 1.5, 11.55, 0.14, 3.0, 0.14, metalMat);
+  const porchBulb = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.06, 0.35), new THREE.MeshBasicMaterial({ color: 0xfff0c4 }));
+  porchBulb.position.set(0, 2.94, 10.6);
+  exteriorGroup.add(porchBulb);
+
+  // Full 17-story Moscow panelka exterior facade towering above the courtyard (54m tall!)
   const facadeMat = new THREE.MeshStandardMaterial({
     map: tex.panelFacade,
     normalMap: tex.facadeNormal,
     normalScale: new THREE.Vector2(0.9, 0.9),
-    roughness: 0.88,
+    roughness: 0.86,
     metalness: 0.04,
   });
-  // Keep side courtyard wings strictly south of z=9.6 so all 14 apartments (кв. 44–57) stay completely unobstructed!
-  addDecor(-26, 11, 26.6, 10, 22, 34, facadeMat, true);
-  addDecor(26, 11, 26.6, 10, 22, 34, facadeMat, true);
-  addDecor(0, 11, 46, 52, 22, 10, facadeMat, true);
-  addBoxWall(-13, 9.6, 15, 0.4, facadeMat, 22, 0, false);
-  addBoxWall(13, 9.6, 15, 0.4, facadeMat, 22, 0, false);
+  // Main 17-story building facade behind courtyard (strictly north of z=9.6)
+  addExtBox(-13, 27, 9.8, 15, 54, 0.5, facadeMat);
+  addExtBox(13, 27, 9.8, 15, 54, 0.5, facadeMat);
+  addExtBox(0, 28.6, 9.8, 11.2, 50.8, 0.5, facadeMat);
+  // Flanking 17-story side residential blocks framing the courtyard (strictly south of z=9.6)
+  addExtBox(-26, 27, 26.6, 10, 54, 34, facadeMat, true);
+  addExtBox(26, 27, 26.6, 10, 54, 34, facadeMat, true);
 
-  // Courtyard iron fence & escape gate (+ side fences flush to building walls & fence corners)
-  const fenceMat = new THREE.MeshStandardMaterial({ color: 0x20232c, roughness: 0.52, metalness: 0.8 });
-  addDecor(-9.8, 1.0, 25.5, 16.4, 2.0, 0.2, fenceMat, true);
-  addDecor(9.8, 1.0, 25.5, 16.4, 2.0, 0.2, fenceMat, true);
-  addDecor(-18.0, 1.0, 17.55, 0.24, 2.0, 16.1, fenceMat, true);
-  addDecor(18.0, 1.0, 17.55, 0.24, 2.0, 16.1, fenceMat, true);
-  addDecor(-1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
-  addDecor(1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
-  addSwingDoor('door_yard_gate', 'Калитка к метро «Текстильщики»', -1.6, 25.5, 3.2, 'x', -Math.PI * 0.55, fenceMat, 'yardGate');
+  // Courtyard iron fence & escape gate (z = 25.5)
+  const fenceMat = new THREE.MeshStandardMaterial({ color: 0x222732, roughness: 0.5, metalness: 0.8 });
+  addExtBox(-9.8, 1.0, 25.5, 16.4, 2.0, 0.2, fenceMat, true);
+  addExtBox(9.8, 1.0, 25.5, 16.4, 2.0, 0.2, fenceMat, true);
+  addExtBox(-18.0, 1.0, 17.55, 0.24, 2.0, 16.1, fenceMat, true);
+  addExtBox(18.0, 1.0, 17.55, 0.24, 2.0, 16.1, fenceMat, true);
+  addExtBox(-1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
+  addExtBox(1.8, 1.35, 25.5, 0.42, 2.7, 0.42, metalMat, true);
+  addSwingDoor('door_yard_gate', 'Калитка на улицу к метро', -1.6, 25.5, 3.2, 'x', -Math.PI * 0.55, fenceMat, 'yardGate');
+  // Reparent gate door pivot into exteriorGroup so it moves accurately with Floor 1!
+  const gateDoor = doors[doors.length - 1];
+  scene.remove(gateDoor.pivot);
+  exteriorGroup.add(gateDoor.pivot);
 
-  // Crisp Glowing Moscow Metro «М» pylon beyond exit gate (single glowing courtyard light + halo!)
-  addDecor(0, 2.6, 29.5, 0.16, 5.2, 0.16, metalMat, false);
-  const metroSign = new THREE.Mesh(
-    new THREE.CircleGeometry(1.05, 20),
-    new THREE.MeshBasicMaterial({ map: tex.metroSign })
-  );
-  metroSign.position.set(0, 5.2, 29.4);
-  metroSign.rotation.y = Math.PI;
-  scene.add(metroSign);
-  addGlowSprite(0, 5.2, 29.1, 0xa855f7, 7.2, 0.58);
-  const metroGlow = new THREE.PointLight(0xb56dff, 44, 34, 1.2);
-  metroGlow.position.set(0, 5.4, 24.5);
-  scene.add(metroGlow);
-
-  // Sodium-vapor streetlamps (emissive globes + soft amber halos — zero extra PointLights!)
-  for (const [lx, lz] of [[-5.2, 16], [5.2, 16], [-6.0, 23.2], [6.0, 23.2]] as const) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.4, 6), metalMat);
-    pole.position.set(lx, 2.7, lz);
-    scene.add(pole);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffc66e }));
-    bulb.position.set(lx, 5.35, lz);
-    scene.add(bulb);
-    addGlowSprite(lx, 5.35, lz, 0xffaa44, 4.6, 0.52);
-    addContactShadow(lx, lz, 1.1, 1.1, 0.5, -0.005);
+  // Sodium-vapor streetlamps in courtyard & along Moscow avenue
+  const addStreetLamp = (lx: number, lz: number, color = 0xffd284) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.8, 8), metalMat);
+    pole.position.set(lx, 2.9, lz);
+    exteriorGroup.add(pole);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(lx < 0 ? 0.8 : -0.8, 0.08, 0.08), metalMat);
+    arm.position.set(lx + (lx < 0 ? 0.35 : -0.35), 5.75, lz);
+    exteriorGroup.add(arm);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color }));
+    bulb.position.set(lx + (lx < 0 ? 0.65 : -0.65), 5.65, lz);
+    exteriorGroup.add(bulb);
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: tex.glowSprite, color, transparent: true, opacity: 0.48, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    sp.position.set(lx + (lx < 0 ? 0.65 : -0.65), 5.65, lz);
+    sp.scale.set(4.8, 4.8, 1);
+    exteriorGroup.add(sp);
+  };
+  for (const [lx, lz] of [[-5.2, 16], [5.2, 16], [-6.0, 23.2], [6.0, 23.2], [-7.5, 31], [7.5, 31], [-7.5, 42], [7.5, 42]] as const) {
+    addStreetLamp(lx, lz, lz >= 30 ? 0xffe4b5 : 0xffbe68);
   }
 
   // Playground swing set on left side of yard
   for (const sx of [-7.5, -5.0] as const) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 6), metalMat);
     post.position.set(sx, 1.35, 21.2);
-    scene.add(post);
+    exteriorGroup.add(post);
   }
-  addDecor(-6.25, 2.7, 21.2, 2.6, 0.1, 0.1, metalMat, false);
-  addDecor(-6.25, 0.65, 21.2, 0.65, 0.06, 0.36, new THREE.MeshStandardMaterial({ color: 0xc26508 }), false);
+  addExtBox(-6.25, 2.7, 21.2, 2.6, 0.1, 0.1, metalMat);
+  addExtBox(-6.25, 0.65, 21.2, 0.65, 0.06, 0.36, new THREE.MeshStandardMaterial({ color: 0xc26508 }));
 
-  // Realistic Autumn Birch Trees (textured peeling bark + multi-cluster irregular canopies!)
+  // Realistic Autumn Birch Trees
   const birchBark = new THREE.MeshStandardMaterial({
     map: tex.birchBark,
     normalMap: tex.birchBarkNormal,
@@ -1671,55 +1880,160 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     roughness: 0.94,
   });
   const leafPalette = [
-    new THREE.MeshStandardMaterial({ color: 0x9c6018, roughness: 0.92 }),
-    new THREE.MeshStandardMaterial({ color: 0x7d3c16, roughness: 0.94 }),
-    new THREE.MeshStandardMaterial({ color: 0x624d1e, roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0xa6691e, roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0x874319, roughness: 0.94 }),
+    new THREE.MeshStandardMaterial({ color: 0x6b5622, roughness: 0.92 }),
   ];
-  for (const [bx, bz] of [[-8.5, 14.5], [8.5, 14.5], [-10.5, 21], [10.5, 21]] as const) {
-    addContactShadow(bx, bz, 3.6, 3.6, 0.55, -0.005);
+  for (const [bx, bz] of [[-8.5, 14.5], [8.5, 14.5], [-10.5, 21], [10.5, 21], [-13.5, 39], [13.5, 39]] as const) {
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 4.6, 8), birchBark);
     trunk.position.set(bx, 2.3, bz);
-    trunk.castShadow = true;
-    scene.add(trunk);
-    // Asymmetric secondary branch
-    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.8, 6), birchBark);
-    branch.position.set(bx + 0.45, 3.85, bz + 0.25);
-    branch.rotation.z = -0.58;
-    scene.add(branch);
-    // Layered irregular foliage clusters
+    exteriorGroup.add(trunk);
     const clusters: [number, number, number, number, number][] = [
       [0, 5.1, 0, 1.55, 0],
       [0.9, 4.65, 0.55, 1.1, 1],
       [-0.75, 4.8, -0.45, 1.2, 2],
       [0.25, 5.85, -0.25, 1.05, 0],
-      [-0.45, 4.25, 0.72, 0.95, 1],
     ];
     for (const [ox, oy, oz, rad, matIdx] of clusters) {
       const cMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), leafPalette[matIdx]);
       cMesh.scale.set(1.05, 0.82, 0.98);
       cMesh.position.set(bx + ox, oy, bz + oz);
-      cMesh.rotation.set(ox, oy, oz);
-      scene.add(cMesh);
+      exteriorGroup.add(cMesh);
     }
   }
 
-  // Green benches & trash bins («урна»)
+  // Green benches & trash bins
   const benchGreen = new THREE.MeshStandardMaterial({ color: 0x16522e, roughness: 0.72 });
   for (const [bx, bz] of [[-4.2, 13.6], [4.2, 13.6]] as const) {
-    addContactShadow(bx, bz, 2.4, 1.2, 0.58, -0.005);
-    addDecor(bx, 0.44, bz, 1.8, 0.1, 0.52, benchGreen, true);
-    addDecor(bx, 0.76, bz + 0.22, 1.8, 0.36, 0.08, benchGreen, false);
+    addExtBox(bx, 0.44, bz, 1.8, 0.1, 0.52, benchGreen, true);
+    addExtBox(bx, 0.76, bz + 0.22, 1.8, 0.36, 0.08, benchGreen);
     const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.56, 10), metalMat);
     bin.position.set(bx + (bx < 0 ? -1.25 : 1.25), 0.28, bz);
-    scene.add(bin);
+    exteriorGroup.add(bin);
   }
 
-  // Parked cars in clean west/east curb rows (zero overlap with birch trees at ±10.5,21 or fences at ±18!)
+  // =========================================================
+  // 3.5 CLEAN MOSCOW AVENUE («ул. Люблинская», z: 25.5..46) + ШАУРМА 24Ч + METRO «ТЕКСТИЛЬЩИКИ» (z: 46..56)!
+  // =========================================================
+  // Raised north & south sidewalks + crisp painted zebra crosswalk at z = 36
+  addExtBox(0, 0.03, 28.0, 42, 0.08, 4.8, concreteSidewalkMat);
+  addExtBox(0, 0.03, 44.5, 42, 0.08, 5.2, concreteSidewalkMat);
+  const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+  for (let i = -3; i <= 3; i++) {
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 6.2), zebraMat);
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(i * 1.25, 0.005, 36.2);
+    exteriorGroup.add(stripe);
+  }
+  // Dashed lane divider along avenue X axis
+  for (let x = -22; x <= 22; x += 4.2) {
+    if (Math.abs(x) < 5.5) continue;
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.2), zebraMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(x, 0.004, 36.2);
+    exteriorGroup.add(dash);
+  }
+
+  // Glowing «ШАУРМА 24Ч» street kiosk on west sidewalk (-9.5, 0, 28.2)
+  const kioskCanvas = document.createElement('canvas');
+  kioskCanvas.width = 512;
+  kioskCanvas.height = 128;
+  const kCtx = kioskCanvas.getContext('2d')!;
+  kCtx.fillStyle = '#92400e';
+  kCtx.fillRect(0, 0, 512, 128);
+  kCtx.fillStyle = '#fde68a';
+  kCtx.font = 'bold 64px sans-serif';
+  kCtx.textAlign = 'center';
+  kCtx.textBaseline = 'middle';
+  kCtx.fillText('ШАУРМА 24Ч', 256, 68);
+  const kioskTex = new THREE.CanvasTexture(kioskCanvas);
+  kioskTex.colorSpace = THREE.SRGBColorSpace;
+  addExtBox(-9.5, 1.45, 28.4, 4.4, 2.9, 2.6, new THREE.MeshStandardMaterial({ color: 0x3f2d21, roughness: 0.7 }), true);
+  const kioskSign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.85), new THREE.MeshBasicMaterial({ map: kioskTex }));
+  kioskSign.position.set(-9.5, 2.45, 29.73);
+  exteriorGroup.add(kioskSign);
+  const kioskWin = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.15), new THREE.MeshBasicMaterial({ color: 0xffd584 }));
+  kioskWin.position.set(-9.5, 1.4, 29.72);
+  exteriorGroup.add(kioskWin);
+
+  // Clean glass Bus Stop shelter on east sidewalk (10.2, 0, 42.6)
+  addExtBox(10.2, 2.45, 42.6, 3.8, 0.14, 1.6, metalMat);
+  addExtBox(10.2, 1.2, 41.88, 3.6, 2.3, 0.08, new THREE.MeshPhysicalMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.35, roughness: 0.1, depthWrite: false }));
+  addExtBox(8.4, 1.2, 42.6, 0.1, 2.4, 1.5, metalMat);
+  addExtBox(12.0, 1.2, 42.6, 0.1, 2.4, 1.5, metalMat);
+
+  // REAL ENTERABLE METRO «ТЕКСТИЛЬЩИКИ» PAVILION (x: -6.5..6.5, z: 46..56!)
+  const metroConcrete = new THREE.MeshStandardMaterial({ color: 0x262936, roughness: 0.52, metalness: 0.28 });
+  const metroPurple = new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x7e22ce, emissiveIntensity: 0.85, roughness: 0.3 });
+  const metroGlass = new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.28, roughness: 0.08, depthWrite: false, side: THREE.DoubleSide });
+  // Side & back walls + cantilevered roof
+  addExtBox(-6.4, 2.5, 51.0, 0.45, 5.0, 10.2, metroConcrete, true);
+  addExtBox(6.4, 2.5, 51.0, 0.45, 5.0, 10.2, metroConcrete, true);
+  addExtBox(0, 2.5, 56.0, 13.2, 5.0, 0.45, metroConcrete, true);
+  addExtBox(0, 5.05, 50.2, 14.4, 0.42, 12.2, metroConcrete);
+  // Glowing purple Line 7 (Таганско-Краснопресненская) fascia band
+  addExtBox(0, 4.78, 44.1, 14.45, 0.36, 0.16, metroPurple);
+  // Wide glass entrance frames leaving open center doorway (x: -3.4..3.4)
+  addExtBox(-4.85, 2.2, 46.0, 2.8, 4.4, 0.14, metroGlass);
+  addExtBox(4.85, 2.2, 46.0, 2.8, 4.4, 0.14, metroGlass);
+  addExtBox(-3.35, 2.2, 46.0, 0.18, 4.4, 0.24, metalMat);
+  addExtBox(3.35, 2.2, 46.0, 0.18, 4.4, 0.24, metalMat);
+  // Bright interior station light strip & tile floor
+  addExtBox(0, 0.02, 51.0, 12.4, 0.06, 9.8, new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.42 }));
+  addExtBox(0, 4.72, 50.5, 8.6, 0.08, 0.8, new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+  // Glowing row of Metro turnstiles inside pavilion
+  for (let tx = -2.4; tx <= 2.4; tx += 1.2) {
+    addExtBox(tx, 0.55, 51.5, 0.26, 1.1, 1.4, metalMat);
+    const greenGo = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.04), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+    greenGo.position.set(tx, 0.92, 50.78);
+    exteriorGroup.add(greenGo);
+  }
+  // Giant glowing «М» sign & «ТЕКСТИЛЬЩИКИ» banner on pavilion roof
+  const mSignCanvas = document.createElement('canvas');
+  mSignCanvas.width = 1024;
+  mSignCanvas.height = 192;
+  const mCtx = mSignCanvas.getContext('2d')!;
+  mCtx.fillStyle = '#1b162a';
+  mCtx.fillRect(0, 0, 1024, 192);
+  mCtx.fillStyle = '#a855f7';
+  mCtx.fillRect(0, 174, 1024, 18);
+  mCtx.fillStyle = '#f8fafc';
+  mCtx.font = 'bold 88px sans-serif';
+  mCtx.textAlign = 'center';
+  mCtx.textBaseline = 'middle';
+  mCtx.fillText('МЕТРО ТЕКСТИЛЬЩИКИ', 512, 92);
+  const mSignTex = new THREE.CanvasTexture(mSignCanvas);
+  mSignTex.colorSpace = THREE.SRGBColorSpace;
+  const mBanner = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 1.75), new THREE.MeshBasicMaterial({ map: mSignTex }));
+  mBanner.position.set(0, 5.95, 44.2);
+  mBanner.rotation.y = Math.PI;
+  exteriorGroup.add(mBanner);
+  const metroSign = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 24),
+    new THREE.MeshBasicMaterial({ map: tex.metroSign })
+  );
+  metroSign.position.set(0, 7.6, 44.2);
+  metroSign.rotation.y = Math.PI;
+  exteriorGroup.add(metroSign);
+  const metroHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex.glowSprite, color: 0xa855f7, transparent: true, opacity: 0.52, depthWrite: false, blending: THREE.AdditiveBlending })
+  );
+  metroHalo.position.set(0, 7.6, 43.9);
+  metroHalo.scale.set(7.5, 7.5, 1);
+  exteriorGroup.add(metroHalo);
+  const metroGlow = new THREE.PointLight(0xc084fc, 55, 38, 1.2);
+  metroGlow.position.set(0, 4.2, 47.5);
+  exteriorGroup.add(metroGlow);
+
+  // Invisible safety walls along avenue edges so player stays inside the lit district
+  colliders.push({ minX: -24, maxX: -21, minZ: 25.5, maxZ: 56 });
+  colliders.push({ minX: 21, maxX: 24, minZ: 25.5, maxZ: 56 });
+
+  // Parked cars in clean west/east curb rows (all in exteriorGroup!)
   // Slot 0 (-13.8, 19.6): swaps with Ford Mustang RTR5 FBX; Slot 1 (13.8, 19.6): swaps with Lada Largus GLB
   const carColors = [0x6e1818, 0x1c3456];
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.92 });
   [[-13.8, 19.6], [13.8, 19.6]].forEach(([cx, cz], idx) => {
-    addContactShadow(cx, cz, 3.0, 5.4, 0.78, -0.005);
     const carGroup = new THREE.Group();
     carGroup.position.set(cx, 0, cz);
     const bodyMat = new THREE.MeshPhysicalMaterial({
@@ -1731,8 +2045,6 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     });
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 4.2), bodyMat);
     chassis.position.set(0, 0.65, 0);
-    chassis.castShadow = true;
-    chassis.receiveShadow = true;
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.55, 2.1), bodyMat);
     cabin.position.set(0, 1.25, -0.15);
     const wind = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.42, 0.04), glassGlowMat);
@@ -1752,17 +2064,13 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
       wheel.position.set(wx, 0.32, wz);
       carGroup.add(wheel);
     }
-    scene.add(carGroup);
+    exteriorGroup.add(carGroup);
     fallbackCarGroups.push(carGroup);
     colliders.push({ minX: cx - 1.15, maxX: cx + 1.15, minZ: cz - 2.45, maxZ: cz + 2.45 });
-    addGlowSprite(cx, 0.68, cz + 2.45, 0xffe4a3, 1.5, 0.24);
-    addGlowSprite(cx, 0.68, cz - 2.45, 0xef4444, 1.1, 0.2);
   });
 
   // North bays aligned neatly behind south bays: Mustang Roush (-13.8, 13.0) & Gazel minibus (14.2, 13.0)
-  addContactShadow(-13.8, 13.0, 2.9, 5.2, 0.72, -0.005);
   colliders.push({ minX: -14.95, maxX: -12.65, minZ: 10.6, maxZ: 15.4 });
-  addContactShadow(14.2, 13.0, 3.2, 5.8, 0.76, -0.005);
   colliders.push({ minX: 12.9, maxX: 15.5, minZ: 10.35, maxZ: 15.65 });
 
   // =========================================================
@@ -2162,5 +2470,19 @@ export function buildMoscowWorld(scene: THREE.Scene, tex: MoscowTextureSet): Bui
     yardGatePos: new THREE.Vector3(0, 0, 25.5),
     shawarmaAnchor,
     fallbackCarGroups,
+    exteriorGroup,
+    elevDoorL,
+    elevDoorR,
+    elevDisplayTex,
+    elevDisplayCtx,
+    floorPlaqueTex,
+    floorPlaqueCtx,
+    elevInteractPos,
+    stairUpPos,
+    stairDownPos,
+    floor1ExitGroup,
+    floorWindowGroup,
+    floor1OnlyWallCollider,
+    aptWingBlockColliders,
   };
 }

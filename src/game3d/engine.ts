@@ -17,7 +17,16 @@ import {
   TeleportZoneId,
 } from './types';
 import { loadExternal3DModels } from './modelLoader';
-import { buildMoscowWorld, BuiltWorld, DoorEntity, HideSpotEntity, PickupEntity } from './worldBuilder';
+import {
+  APT_FLOOR,
+  buildMoscowWorld,
+  BuiltWorld,
+  DoorEntity,
+  FLOOR_HEIGHT,
+  HideSpotEntity,
+  MAX_FLOORS,
+  PickupEntity,
+} from './worldBuilder';
 
 const ENDINGS_STORAGE_KEY = 'andrey_escape_endings_v1';
 const ALL_ENDING_IDS: EndingId[] = ['metro', 'receipt', 'shawarma', 'caught'];
@@ -128,6 +137,11 @@ export class MoscowEscape3DEngine {
   };
   private tvOn = false;
   private tvTimer = 0;
+  private currentFloor = APT_FLOOR;
+  private elevatorOpen = false;
+  private elevatorMovingTo: number | null = null;
+  private elevatorRideTimer = 0;
+  private elevDoorOpenAmt = 0;
   private statusBanner: string | null = null;
   private statusBannerTimer = 0;
   private lorePopup: { title: string; text: string } | null = null;
@@ -193,14 +207,14 @@ export class MoscowEscape3DEngine {
       Math.min(window.innerWidth, window.innerHeight) <= 520;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && !this.isMobile,
+      antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : this.isMobile ? Math.min(window.devicePixelRatio || 1, 1.2) : Math.min(window.devicePixelRatio || 1, 1.6)
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && !this.isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -215,54 +229,55 @@ export class MoscowEscape3DEngine {
     });
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0a0d15);
-    this.fogRef = new THREE.FogExp2(0x0c101b, 0.025);
+    this.scene.background = new THREE.Color(0x0f1626);
+    this.fogRef = new THREE.FogExp2(0x101728, 0.0052);
     this.scene.fog = this.fogRef;
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(66, w / h, 0.1, 185);
+    this.camera = new THREE.PerspectiveCamera(66, w / h, 0.1, 260);
     this.renderer.setSize(w, h, false);
 
-    // Grounded RoomEnvironment PBR reflection map (gives real sheen on wet asphalt, wood lacquer & metal!)
+    // Crisp RoomEnvironment PBR reflection map
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.46;
+    this.scene.environmentIntensity = 0.62;
 
-    // Moody chiaroscuro evening base (deep cool sky bounce vs dark warm wood bounce — kills the flat 2005 wash!)
-    this.hemiLight = new THREE.HemisphereLight(0x637ba6, 0x261a12, 0.36);
+    // Crisp, clear evening blue-hour base lighting (kills muddy blur & gray wash!)
+    this.hemiLight = new THREE.HemisphereLight(0x8fb0df, 0x3f3026, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.moonDirLight = new THREE.DirectionalLight(0x88a8de, 0.62);
-    this.moonDirLight.position.set(12, 24, 28);
+    this.moonDirLight = new THREE.DirectionalLight(0xb6cff2, 1.22);
+    this.moonDirLight.position.set(16, 32, 34);
     if (!this.isSoftwareGl && !this.isMobile) {
       this.moonDirLight.castShadow = true;
-      this.moonDirLight.shadow.mapSize.set(1024, 1024);
-      this.moonDirLight.shadow.camera.left = -18;
-      this.moonDirLight.shadow.camera.right = 18;
-      this.moonDirLight.shadow.camera.top = 18;
-      this.moonDirLight.shadow.camera.bottom = -18;
+      this.moonDirLight.shadow.mapSize.set(2048, 2048);
+      this.moonDirLight.shadow.camera.left = -20;
+      this.moonDirLight.shadow.camera.right = 20;
+      this.moonDirLight.shadow.camera.top = 20;
+      this.moonDirLight.shadow.camera.bottom = -20;
       this.moonDirLight.shadow.camera.near = 1;
-      this.moonDirLight.shadow.camera.far = 55;
-      this.moonDirLight.shadow.bias = -0.0005;
-      this.moonDirLight.shadow.normalBias = 0.022;
-      this.moonDirLight.shadow.radius = 2.5;
+      this.moonDirLight.shadow.camera.far = 65;
+      this.moonDirLight.shadow.bias = -0.00025;
+      this.moonDirLight.shadow.normalBias = 0.015;
+      this.moonDirLight.shadow.radius = 1.2;
     }
     this.scene.add(this.moonDirLight);
 
-    // Warm halogen player flashlight (carves dramatic shadows & specular sheen across PBR surfaces!)
-    this.flashlight = new THREE.SpotLight(0xffe7c2, 30, 19, Math.PI * 0.21, 0.68, 1.35);
+    // Crisp warm halogen player flashlight
+    this.flashlight = new THREE.SpotLight(0xffecd0, 32, 22, Math.PI * 0.22, 0.58, 1.25);
     this.flashlightTarget = new THREE.Object3D();
     this.scene.add(this.flashlight);
     this.scene.add(this.flashlightTarget);
     this.flashlight.target = this.flashlightTarget;
 
-    // Build textures, Moscow apartment/stairwell/courtyard & Andrey!
+    // Build textures, Moscow 17-story apartment/stairwell/street/Metro & Andrey!
     this.textures = createMoscowTextures(this.renderer);
     this.world = buildMoscowWorld(this.scene, this.textures);
     for (const d of this.world.doors) {
       this.doorById.set(d.id, d);
     }
+    this.syncFloorVisuals();
     this.world.tvLight.visible = false;
     this.andrey = createAndreyModel(this.textures);
     this.andrey.root.position.set(this.ax, 0, this.az);
@@ -271,6 +286,7 @@ export class MoscowEscape3DEngine {
     // Load real 3D models asynchronously (non-blocking, with safe procedural fallbacks!)
     this.disposeModels = loadExternal3DModels({
       scene: this.scene,
+      exteriorGroup: this.world.exteriorGroup,
       isSoftwareGl: this.isSoftwareGl,
       isMobile: this.isMobile,
       maxAniso: this.renderer.capabilities.getMaxAnisotropy(),
@@ -332,7 +348,9 @@ export class MoscowEscape3DEngine {
     const k = e.key.toLowerCase();
     this.keys.add(k);
     if (this.phase === 'PLAYING') {
-      if (k === 'e' || k === 'у') this.interact();
+      if (k === 'escape' && this.elevatorOpen) {
+        this.closeElevator();
+      } else if (k === 'e' || k === 'у') this.interact();
       else if (k === 'c' || k === 'с' || e.key === 'Shift') this.toggleCrouch();
       else if (k === 'f' || k === 'а') this.toggleFlashlight();
       else if (k === 'escape' || k === 'p' || k === 'з') this.pause();
@@ -431,6 +449,10 @@ export class MoscowEscape3DEngine {
     this.pitch = 0;
     this.hidingSpot = null;
     this.crouching = false;
+    this.currentFloor = APT_FLOOR;
+    this.elevatorOpen = false;
+    this.elevatorMovingTo = null;
+    this.syncFloorVisuals();
 
     this.ax = this.world.andreySpawn.x;
     this.az = this.world.andreySpawn.z;
@@ -575,17 +597,104 @@ export class MoscowEscape3DEngine {
   private applyLightingPreset(): void {
     if (this.admin.brightMode) {
       this.hemiLight.intensity = 1.65;
-      this.moonDirLight.intensity = 1.4;
+      this.moonDirLight.intensity = 1.45;
       this.scene.environmentIntensity = 0.95;
-      this.renderer.toneMappingExposure = 1.32;
-      this.fogRef.density = 0.006;
+      this.renderer.toneMappingExposure = 1.35;
+      this.fogRef.density = 0.0025;
     } else {
-      this.hemiLight.intensity = 0.36;
-      this.moonDirLight.intensity = 0.62;
-      this.scene.environmentIntensity = 0.46;
-      this.renderer.toneMappingExposure = 1.06;
-      this.fogRef.density = 0.025;
+      this.hemiLight.intensity = 0.72;
+      this.moonDirLight.intensity = 1.22;
+      this.scene.environmentIntensity = 0.62;
+      this.renderer.toneMappingExposure = 1.18;
+      this.fogRef.density = this.pz >= 9.5 ? 0.0085 : 0.0052;
     }
+  }
+
+  private syncFloorVisuals(): void {
+    const f = this.currentFloor;
+    this.world.exteriorGroup.position.y = -(f - 1) * FLOOR_HEIGHT;
+    this.world.floor1ExitGroup.visible = f === 1;
+    this.world.floorWindowGroup.visible = f !== 1;
+    const intercomDoor = this.doorById.get('door_intercom');
+    if (intercomDoor) {
+      intercomDoor.pivot.visible = f === 1;
+    }
+    if (this.andrey) {
+      this.andrey.root.visible = f === APT_FLOOR || this.pz >= 9.5;
+    }
+    // Redraw glowing red LED elevator floor readout
+    const eCtx = this.world.elevDisplayCtx;
+    eCtx.fillStyle = '#140808';
+    eCtx.fillRect(0, 0, 128, 64);
+    eCtx.fillStyle = this.elevatorMovingTo !== null ? '#fbbf24' : '#ff453a';
+    eCtx.font = 'bold 44px monospace';
+    eCtx.textAlign = 'center';
+    eCtx.textBaseline = 'middle';
+    eCtx.fillText(String(f).padStart(2, '0'), 64, 34);
+    this.world.elevDisplayTex.needsUpdate = true;
+
+    // Redraw prominent stairwell wall floor plaque
+    const pCtx = this.world.floorPlaqueCtx;
+    pCtx.fillStyle = '#1e293b';
+    pCtx.fillRect(0, 0, 256, 128);
+    pCtx.strokeStyle = '#94a3b8';
+    pCtx.lineWidth = 6;
+    pCtx.strokeRect(4, 4, 248, 120);
+    pCtx.fillStyle = '#f8fafc';
+    pCtx.font = 'bold 34px sans-serif';
+    pCtx.textAlign = 'center';
+    pCtx.textBaseline = 'middle';
+    pCtx.fillText(`ЭТАЖ ${f} / ${MAX_FLOORS}`, 128, 46);
+    pCtx.fillStyle = f === 1 ? '#4ade80' : f === APT_FLOOR ? '#fbbf24' : '#94a3b8';
+    pCtx.font = 'bold 20px sans-serif';
+    pCtx.fillText(
+      f === 1 ? 'ВЫХОД ВО ДВОР И МЕТРО' : f === APT_FLOOR ? 'КВ. 44–57 (НАШ ЭТАЖ)' : 'ЖИЛОЙ ЭТАЖ',
+      128,
+      90
+    );
+    this.world.floorPlaqueTex.needsUpdate = true;
+  }
+
+  openElevator(): void {
+    if (this.phase !== 'PLAYING' || this.elevatorMovingTo !== null) return;
+    this.elevatorOpen = true;
+    this.clearInputs();
+    horrorAudio.playIntercomBeep();
+    this.emitSnapshot();
+  }
+
+  closeElevator(): void {
+    this.elevatorOpen = false;
+    this.emitSnapshot();
+  }
+
+  selectElevatorFloor(targetFloor: number): void {
+    const f = Math.max(1, Math.min(MAX_FLOORS, Math.round(targetFloor)));
+    this.elevatorOpen = false;
+    if (f === this.currentFloor) {
+      this.emitSnapshot();
+      return;
+    }
+    this.elevatorMovingTo = f;
+    this.elevatorRideTimer = 0.22;
+    horrorAudio.playIntercomBeep();
+    this.showBanner(`Лифт едет: ${this.currentFloor} → ${f} этаж...`);
+    this.syncFloorVisuals();
+    this.emitSnapshot();
+  }
+
+  private stepFloorByStairs(delta: number): void {
+    const next = Math.max(1, Math.min(MAX_FLOORS, this.currentFloor + delta));
+    if (next === this.currentFloor) return;
+    this.currentFloor = next;
+    this.elevDoorOpenAmt = 0;
+    horrorAudio.playPlayerStep(false);
+    this.syncFloorVisuals();
+    if (next === 1) this.showBanner('Этаж 1 — выход во двор и к метро!');
+    else if (next === APT_FLOOR) this.showBanner('Этаж 12 — наши квартиры (кв. 44–57)');
+    else if (next === MAX_FLOORS) this.showBanner('Этаж 17 — последний этаж! Вид на Москву.');
+    else this.showBanner(`Этаж ${next} / ${MAX_FLOORS}`);
+    this.emitSnapshot();
   }
 
   adminUnlockAllDoors(): void {
@@ -613,30 +722,36 @@ export class MoscowEscape3DEngine {
   }
 
   adminTeleport(zone: TeleportZoneId): void {
-    const spots: Record<TeleportZoneId, { x: number; z: number; yaw: number; label: string }> = {
-      bedroom: { x: -4.25, z: -10.5, yaw: -Math.PI * 0.65, label: 'Спальня (кв. 47)' },
-      kitchen: { x: -3.2, z: -3.6, yaw: Math.PI * 0.4, label: 'Кухня (кв. 47)' },
-      living: { x: 2.2, z: -9.6, yaw: -Math.PI * 0.35, label: 'Гостиная (кв. 47)' },
-      hallway: { x: 1.6, z: -3.4, yaw: Math.PI, label: 'Прихожая (кв. 47)' },
-      stairwell: { x: 0, z: 5.0, yaw: Math.PI, label: 'Подъезд' },
-      apt44: { x: -10.8, z: -1.4, yaw: 0, label: 'Кв. 44 (дядя Коля)' },
-      apt45: { x: -14.2, z: 5.1, yaw: Math.PI * 0.5, label: 'Кв. 45 (Хрущёвка)' },
-      apt46: { x: -7.8, z: 4.5, yaw: Math.PI * 0.5, label: 'Кв. 46 (тётя Галя)' },
-      apt48: { x: 7.8, z: 4.5, yaw: -Math.PI * 0.5, label: 'Кв. 48 (Саша)' },
-      apt49: { x: 14.5, z: 5.1, yaw: -Math.PI * 0.5, label: 'Кв. 49 (Евроремонт)' },
-      apt50: { x: 10.8, z: -1.4, yaw: 0, label: 'Кв. 50 (Студия)' },
-      apt51: { x: -22.2, z: 5.1, yaw: Math.PI * 0.5, label: 'Кв. 51 (Бригантина)' },
-      apt52: { x: -16.2, z: -3.5, yaw: Math.PI * 0.5, label: 'Кв. 52 (Винный шкаф)' },
-      apt53: { x: -26.5, z: -1.2, yaw: 0, label: 'Кв. 53 (Паркетная)' },
-      apt54: { x: 24.2, z: 5.1, yaw: -Math.PI * 0.5, label: 'Кв. 54 (Айтишник)' },
-      apt55: { x: 16.2, z: -3.5, yaw: -Math.PI * 0.5, label: 'Кв. 55 (Лофт)' },
-      apt56: { x: 26.2, z: -3.5, yaw: -Math.PI * 0.5, label: 'Кв. 56 (Уют 01)' },
-      apt57: { x: -32.2, z: 5.1, yaw: Math.PI * 0.5, label: 'Кв. 57 (Студия 5)' },
-      yard: { x: 0, z: 16.5, yaw: Math.PI, label: 'Двор / машины' },
-      metro: { x: 0, z: 24.4, yaw: Math.PI, label: 'У ворот к метро' },
+    const spots: Record<TeleportZoneId, { x: number; z: number; yaw: number; floor: number; label: string }> = {
+      bedroom: { x: -4.25, z: -10.5, yaw: -Math.PI * 0.65, floor: APT_FLOOR, label: 'Спальня (кв. 47)' },
+      kitchen: { x: -3.2, z: -3.6, yaw: Math.PI * 0.4, floor: APT_FLOOR, label: 'Кухня (кв. 47)' },
+      living: { x: 2.2, z: -9.6, yaw: -Math.PI * 0.35, floor: APT_FLOOR, label: 'Гостиная (кв. 47)' },
+      hallway: { x: 1.6, z: -3.4, yaw: Math.PI, floor: APT_FLOOR, label: 'Прихожая (кв. 47)' },
+      stairwell: { x: 0, z: 5.0, yaw: Math.PI, floor: APT_FLOOR, label: 'Подъезд (12 этаж)' },
+      lobby: { x: 0, z: 5.6, yaw: Math.PI, floor: 1, label: 'Подъезд (1 этаж)' },
+      apt44: { x: -10.8, z: -1.4, yaw: 0, floor: APT_FLOOR, label: 'Кв. 44 (дядя Коля)' },
+      apt45: { x: -14.2, z: 5.1, yaw: Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 45 (Хрущёвка)' },
+      apt46: { x: -7.8, z: 4.5, yaw: Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 46 (тётя Галя)' },
+      apt48: { x: 7.8, z: 4.5, yaw: -Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 48 (Саша)' },
+      apt49: { x: 14.5, z: 5.1, yaw: -Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 49 (Евроремонт)' },
+      apt50: { x: 10.8, z: -1.4, yaw: 0, floor: APT_FLOOR, label: 'Кв. 50 (Студия)' },
+      apt51: { x: -22.2, z: 5.1, yaw: Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 51 (Бригантина)' },
+      apt52: { x: -16.2, z: -3.5, yaw: Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 52 (Винный шкаф)' },
+      apt53: { x: -26.5, z: -1.2, yaw: 0, floor: APT_FLOOR, label: 'Кв. 53 (Паркетная)' },
+      apt54: { x: 24.2, z: 5.1, yaw: -Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 54 (Айтишник)' },
+      apt55: { x: 16.2, z: -3.5, yaw: -Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 55 (Лофт)' },
+      apt56: { x: 26.2, z: -3.5, yaw: -Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 56 (Уют 01)' },
+      apt57: { x: -32.2, z: 5.1, yaw: Math.PI * 0.5, floor: APT_FLOOR, label: 'Кв. 57 (Студия 5)' },
+      yard: { x: 0, z: 16.5, yaw: Math.PI, floor: 1, label: 'Двор / машины' },
+      street: { x: 0, z: 31.5, yaw: Math.PI, floor: 1, label: 'Улица / Шаурма 24ч' },
+      metro: { x: 0, z: 42.5, yaw: Math.PI, floor: 1, label: 'У входа в метро' },
     };
     const t = spots[zone];
     this.hidingSpot = null;
+    this.elevatorOpen = false;
+    this.elevatorMovingTo = null;
+    this.currentFloor = t.floor;
+    this.syncFloorVisuals();
     this.px = t.x;
     this.pz = t.z;
     this.py = STAND_HEIGHT;
@@ -1196,14 +1311,55 @@ export class MoscowEscape3DEngine {
       this.camera.quaternion.setFromEuler(_euler);
     }
 
+    // Smooth animated elevator ride between floors 1..17
+    if (this.elevatorMovingTo !== null) {
+      this.elevatorRideTimer -= dt;
+      if (this.elevatorRideTimer <= 0) {
+        const dir = this.elevatorMovingTo > this.currentFloor ? 1 : -1;
+        this.currentFloor += dir;
+        this.elevatorRideTimer = 0.16;
+        if (this.currentFloor === this.elevatorMovingTo) {
+          this.elevatorMovingTo = null;
+          this.elevDoorOpenAmt = 1;
+          horrorAudio.playIntercomBeep();
+          if (this.currentFloor === 1) {
+            this.showBanner('Этаж 1 — выход во двор и к метро «Текстильщики»!');
+          } else if (this.currentFloor === APT_FLOOR) {
+            this.showBanner('Этаж 12 — наши квартиры (кв. 44–57)');
+          } else {
+            this.showBanner(`Приехали: этаж ${this.currentFloor} / ${MAX_FLOORS}`);
+          }
+        }
+        this.syncFloorVisuals();
+        this.emitSnapshot();
+      }
+    }
+    // Smooth elevator steel doors sliding open/closed
+    const targetOpen = this.elevatorMovingTo === null && this.elevatorOpen ? 0.62 : Math.max(0, this.elevDoorOpenAmt * 0.62);
+    this.elevDoorOpenAmt = Math.max(0, this.elevDoorOpenAmt - dt * 0.35);
+    this.world.elevDoorL.position.z = THREE.MathUtils.damp(this.world.elevDoorL.position.z, 1.73 - targetOpen, 7, dt);
+    this.world.elevDoorR.position.z = THREE.MathUtils.damp(this.world.elevDoorR.position.z, 2.47 + targetOpen, 7, dt);
+
+    // Subtle crisp fog balance indoors vs outdoors
+    if (!this.admin.brightMode) {
+      const targetFog = this.pz >= 9.5 ? 0.0085 : 0.0052;
+      this.fogRef.density = THREE.MathUtils.damp(this.fogRef.density, targetFog, 3, dt);
+    }
+
     // Update Flashlight SpotLight aligned with camera forward
-    this.flashlight.intensity = this.flashlightOn ? 30 : 0;
+    this.flashlight.intensity = this.flashlightOn ? 32 : 0;
     this.flashlight.position.copy(this.camera.position);
     this.camera.getWorldDirection(_vec3A);
     this.flashlightTarget.position.copy(this.camera.position).addScaledVector(_vec3A, 6);
 
-    // Check Victory (stepped outside courtyard gate z > 25.8 — ignored in noclip/god inspector mode so user can inspect metro area!)
-    if (this.pz > 25.8 && !this.admin.godMode && !this.admin.noclip) {
+    // Check Victory — ONLY when actually stepping inside Metro «Текстильщики» pavilion on Floor 1!
+    if (
+      this.currentFloor === 1 &&
+      this.pz > 49.0 &&
+      Math.abs(this.px) < 5.0 &&
+      !this.admin.godMode &&
+      !this.admin.noclip
+    ) {
       this.triggerEnding('metro');
       return;
     }
@@ -1245,6 +1401,8 @@ export class MoscowEscape3DEngine {
     const col = this.world.colliders;
     for (let i = 0; i < col.length; i++) {
       const c = col[i];
+      if (this.currentFloor === 1 && c === this.world.floor1OnlyWallCollider) continue;
+      if (this.currentFloor === APT_FLOOR && this.world.aptWingBlockColliders.includes(c)) continue;
       if (c.id) {
         const door = this.doorById.get(c.id);
         if (door && !door.colliderActive) continue;
@@ -1300,8 +1458,48 @@ export class MoscowEscape3DEngine {
       );
     }
 
+    // Elevator & multi-floor stairs inside stairwell (1..17 этажи)
+    if (this.pz >= 0 && this.pz <= 9.6 && Math.abs(this.px) <= 5.5) {
+      consider(
+        this.world.elevInteractPos,
+        2.9,
+        {
+          id: 'elevator_btn',
+          label: `Лифт (сейчас ${this.currentFloor} эт.)`,
+          subLabel: 'Выбрать этаж 1–17',
+          actionType: 'special',
+        },
+        () => this.openElevator()
+      );
+      if (this.currentFloor < MAX_FLOORS) {
+        consider(
+          this.world.stairUpPos,
+          2.6,
+          {
+            id: 'stair_up',
+            label: `Подняться выше (${this.currentFloor + 1} эт.)`,
+            actionType: 'door',
+          },
+          () => this.stepFloorByStairs(1)
+        );
+      }
+      if (this.currentFloor > 1) {
+        consider(
+          this.world.stairDownPos,
+          2.6,
+          {
+            id: 'stair_down',
+            label: `Спуститься ниже (${this.currentFloor - 1} эт.)`,
+            actionType: 'door',
+          },
+          () => this.stepFloorByStairs(-1)
+        );
+      }
+    }
+
     // Doors
     for (const d of this.world.doors) {
+      if (d.lockType === 'intercom' && this.currentFloor !== 1) continue;
       const sub = this.getDoorLockHint(d);
       consider(
         d.worldCenter,
@@ -1516,6 +1714,7 @@ export class MoscowEscape3DEngine {
   }
 
   private canSeePlayer(): boolean {
+    if (this.currentFloor !== APT_FLOOR && this.pz < 9.5) return false;
     if (this.hidingSpot || this.admin.godMode || this.spawnGraceTimer > 0) return false;
     const dx = this.px - this.ax;
     const dz = this.pz - this.az;
@@ -1883,6 +2082,8 @@ export class MoscowEscape3DEngine {
   }
 
   private getCurrentZoneName(): string {
+    if (this.pz >= 46.0) return 'Метро «Текстильщики»';
+    if (this.pz >= 25.5) return 'Ул. Люблинская';
     if (this.pz >= 9.5) return 'Двор · Capital Group';
     if (this.pz >= 0 && this.px < -30.5) return 'Кв. 57 · Студия 5';
     if (this.pz >= 0 && this.px < -20.5) return 'Кв. 51 · Бригантина';
@@ -1891,7 +2092,7 @@ export class MoscowEscape3DEngine {
     if (this.pz >= 0 && this.px > 22.5) return 'Кв. 54 · Айтишник';
     if (this.pz >= 0 && this.px > 12.5) return 'Кв. 49 · Евроремонт';
     if (this.pz >= 0 && this.px > 5.5) return 'Кв. 48 · Саша';
-    if (this.pz >= 0) return 'Подъезд';
+    if (this.pz >= 0) return `Подъезд · ${this.currentFloor} эт.`;
     if (this.px < -22.5 && this.pz > -7.5) return 'Кв. 53 · Паркетная';
     if (this.px < -14.5 && this.pz > -7.5) return 'Кв. 52 · Винный шкаф';
     if (this.px < -7.0 && this.pz > -7.5) return 'Кв. 44 · Дядя Коля';
@@ -1909,8 +2110,10 @@ export class MoscowEscape3DEngine {
     if (!this.hasItem('cutters')) return 'Найди Кусачки на кухне (есть дверь из спальни!)';
     if (!this.locks.aptChainCut) return 'Открой входную дверь кв. 47';
     if (!this.hasItem('intercomChip')) return 'Найди Чип домофона у тёти Гали (кв. 46)';
+    if (this.currentFloor !== 1 && this.pz < 9.5) return 'Спустись на лифте или по лестнице на 1 этаж!';
     if (!this.locks.intercomUnlocked) return 'Открой дверь подъезда (домофон VIZIT)';
-    return 'Беги к фиолетовому знаку метро «Текстильщики»!';
+    if (this.pz < 25.5) return 'Выйди через калитку двора на улицу';
+    return 'Иди через улицу прямо в метро «Текстильщики»!';
   }
 
   private emitSnapshot(): void {
@@ -1955,6 +2158,10 @@ export class MoscowEscape3DEngine {
       endingId: this.endingId,
       unlockedEndings: this.unlockedEndings,
       soundEnabled: this.soundEnabled,
+      currentFloor: this.currentFloor,
+      maxFloors: MAX_FLOORS,
+      elevatorOpen: this.elevatorOpen,
+      elevatorMovingTo: this.elevatorMovingTo,
       admin: { ...this.admin },
     });
   }
